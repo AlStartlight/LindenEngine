@@ -193,6 +193,10 @@
     "minimatch": "^11.0.9",
     "nodemon": {
       "minimatch": "^3.1.2"
-    }
+    },
+    "@electron/asar": "^4.3.4",
+    "glob": "^14.0.7",
+    "rimraf": "^6.1.4",
+    "tar": "^8.1.3"
   }
 }
