@@ -237,7 +237,7 @@ describe('M3: particle rendering', () => {
     const bridge = new SceneBridge(world)
     bridge.attach(new THREE.Scene(), { backend: 'webgl2', caps: QUALITY_CAPS.medium })
     const system = bridge.getParticleSystem(fire.id)!
-    const light = system.object.children.find((c) => (c as THREE.PointLight).isPointLight) as THREE.PointLight
+    const light = (system.pointLight ?? system.object.children.find((c) => (c as THREE.PointLight).isPointLight)) as THREE.PointLight
     expect(light).toBeDefined()
 
     bridge.update(1 / 60)

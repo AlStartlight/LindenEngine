@@ -31,7 +31,7 @@ import { AnimationPlayer } from '../animation/AnimationPlayer'
 import type { CharacterAnimator } from '../animation/CharacterAnimator'
 import type { CharacterMovement } from '../movement/CharacterMovement'
 import { WATER, createPlainWater, createWaterObject, sunDirection, updateWater } from '../renderer/water'
-import { createParticleSystem, ParticleSystem } from '../vfx/particleRenderer'
+import { createParticleSystem, ParticleLightPool, ParticleSystem } from '../vfx/particleRenderer'
 import type { ParticleEmitter } from '../vfx/ParticleEmitter'
 
 /** Scale then offset (meters) a factory group, as linden_model_build measured it */
@@ -97,6 +97,7 @@ export class SceneBridge {
   private sun = new THREE.Vector3()
   private particles: Map<string, ParticleSystem> = new Map()
   private particleTokens: Map<string, number> = new Map()
+  private particleLightPool: ParticleLightPool | null = null
   /** Editor: only emitters passing the filter simulate (selected entities); null = all */
   private particleFilter: ((entityId: string) => boolean) | null = null
   /** root.userData.tick of Model.factory groups (idle animation), per entity */
@@ -115,6 +116,8 @@ export class SceneBridge {
   attach(scene: THREE.Scene, ctx: RenderContext = {}): void {
     this.scene = scene
     this.ctx = ctx
+    this.particleLightPool?.dispose()
+    this.particleLightPool = new ParticleLightPool(scene)
 
     // Sync all existing entities in world
     for (const entity of this.world.getEntities()) {
@@ -135,6 +138,8 @@ export class SceneBridge {
     for (const id of this.waters.keys()) this.waterTokens.set(id, (this.waterTokens.get(id) ?? 0) + 1)
     this.waters.clear()
     for (const id of [...this.particles.keys()]) this.removeParticles(id)
+    this.particleLightPool?.dispose()
+    this.particleLightPool = null
     this.objectMap.clear()
     this.scene = null
   }
@@ -384,6 +389,7 @@ export class SceneBridge {
       maxParticlesCap: this.ctx.caps?.maxParticlesPerEmitter,
       allowLights: this.ctx.caps?.particleLights,
       loadTexture: materialContext(this.ctx).loadTexture,
+      lightPool: this.particleLightPool ?? undefined,
     })
     if (!(created instanceof Promise)) return attach(created)
     const job = created.then(attach, (err) => this.warn(`ParticleEmitter pada "${entity.name}": ${err?.message ?? err}`))

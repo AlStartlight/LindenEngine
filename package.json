@@ -30,6 +30,7 @@
     "test:cases:1m": "bash docs/test-case-1m/tools/run-all.sh",
     "test:e2e:workspace": "npm run build:electron && node tests/e2e/workspaceMenuProjectAssetsConsole.e2e.mjs",
     "test:e2e:play": "npm run build:electron && node tests/e2e/playViewport.e2e.mjs",
+    "test:e2e:test-main": "npm run build:electron && node tests/e2e/testMainCollisionPerf.e2e.mjs",
     "test:e2e:preview": "npm run build:electron && node tests/e2e/renderPreview.e2e.mjs",
     "test:e2e:img2threejs": "npm run build:player && npm run build:electron && node tests/e2e/img2threejsFactory.e2e.mjs",
     "test:e2e:reference-model": "npm run build:player && npm run build:electron && node tests/e2e/referenceModel.e2e.mjs",
