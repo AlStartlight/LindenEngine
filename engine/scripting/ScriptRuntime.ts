@@ -418,7 +418,7 @@ export class ScriptRuntime {
         fx.getTransform().position = { x: position.x, y: position.y, z: position.z }
         // preset first: it fills the fields the overrides then change
         const comp = world.addComponent(fx.id, 'ParticleEmitter', { preset, ...opts.overrides }) as unknown as ParticleEmitter
-        if (opts.autoDestroy !== false && !comp.loop) {
+        if ((opts.autoDestroy !== false && !comp.loop) || opts.autoDestroy === true) {
           const cfg = comp.toConfig()
           this.vfxDeadlines.push({ id: fx.id, at: this.time.time + cfg.duration + cfg.lifetime.max + 0.1 })
         }
@@ -465,9 +465,13 @@ export class ScriptRuntime {
     this.time.frameCount++
     if (this.vfxDeadlines.length > 0) {
       const now = this.time.time
-      const due = this.vfxDeadlines.filter((d) => d.at <= now)
-      this.vfxDeadlines = this.vfxDeadlines.filter((d) => d.at > now)
-      for (const d of due) if (this.options.world.getEntity(d.id)) this.options.world.destroyEntity(d.id)
+      for (let i = this.vfxDeadlines.length - 1; i >= 0; i--) {
+        const d = this.vfxDeadlines[i]
+        if (d.at <= now) {
+          this.vfxDeadlines.splice(i, 1)
+          if (this.options.world.getEntity(d.id)) this.options.world.destroyEntity(d.id)
+        }
+      }
     }
     for (const inst of this.instances) {
       if (inst.enabled && inst.component.getEnabled() && typeof inst.script.onUpdate === 'function') {
