@@ -46,6 +46,42 @@ With Linden Engine, you can:
 
 ---
 
+## 🏆 Best Project Archive
+
+Highlights captured across **45 Linden Engine projects** (rendered with WebGPU / `linden_render_preview` and live Editor Play mode).
+
+### 🚀 Featured: EVEX SPACE ONLINE
+
+Third-person sci-fi space sandbox with five star systems, custom 3D ships & planets, WebGPU rendering, and interactive HtmlUI HUD:
+
+| Ringed Giant & Asteroid Belt | Nebula Belt & Volcanic World |
+| :---: | :---: |
+| ![EVEX SPACE ONLINE - Ringed Giant](docs/archive/evex-space-online-ringed-giant.png) | ![EVEX SPACE ONLINE - Nebula Belt](docs/archive/evex-space-online-nebula-belt.png) |
+
+| Asakai System (Editor Play Mode) | Swain System Diorama |
+| :---: | :---: |
+| ![EVEX SPACE ONLINE - Asakai](docs/archive/evex-space-online-asakai.png) | ![EVEX SPACE ONLINE - Swain](docs/archive/evex-space-online-swain.png) |
+
+### 🌍 More Archive Highlights
+
+| Tropical Island (`MyGames` / `Porche`) | Portal Ruins (`ANIMAAA`) | Sci-Fi Boss Arena (`Exile Ternity`) |
+| :---: | :---: | :---: |
+| ![Tropical Island](docs/archive/tropical-island-cabin.png) | ![ANIMAAA Portal Ruins](docs/archive/animaaa-portal-ruins.png) | ![Exile Ternity Arena](docs/archive/exile-ternity-arena.png) |
+
+| Moonlit Sakura City (`Slciers`) | Village & Portals (`MOON WARs`) | Coastal Harbor (`Astons`) |
+| :---: | :---: | :---: |
+| ![Slciers Sakura City](docs/archive/slciers-sakura-city.png) | ![MOON WARs Village](docs/archive/moon-wars-village.png) | ![Astons Harbor Town](docs/archive/astons-harbor-town.png) |
+
+| Palm Plantation (`KKN DESA PANARI`) | Asteroid Mining (`PIJAMA`) | Cyber Arena (`MOU2099`) |
+| :---: | :---: | :---: |
+| ![KKN DESA PANARI](docs/archive/kkn-desa-panari.png) | ![PIJAMA Asteroid Mining](docs/archive/pijama-asteroid-mining.png) | ![MOU2099 Cyber Arena](docs/archive/mou2099-cyber-arena.png) |
+
+| Floating Waterfall (`test sawit man`) | Tactical Grid (`Annete`) | Arena (`SmallFPSArena`) |
+| :---: | :---: | :---: |
+| ![Floating Waterfall Island](docs/archive/floating-waterfall-island.png) | ![Annete Tactical Grid](docs/archive/annete-tactical-grid.png) | ![SmallFPSArena](docs/archive/small-fps-arena.png) |
+
+---
+
 ## 🎯 Core Features
 
 ### Professional Editor
