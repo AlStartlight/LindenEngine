@@ -6,11 +6,11 @@ server OpenCode uses, reached through a stdio bridge instead of a per-app config
 
 | Preset (roster) | Agent id (`agents.json`) | Engine tools in scope | Writes |
 | --- | --- | --- | --- |
-| Linden Game Architect | `linden-game-architect` | 11 | scenes, snapshots |
+| Linden Game Architect | `linden-game-architect` | 15 | scenes, camera types, snapshots |
 | Linden Gameplay Programmer | `linden-gameplay-programmer` | 16 | scripts, UI, input, snapshots |
 | Linden Technical Artist | `linden-technical-artist` | 17 | assets, models |
 | Linden QA & Physics Tester | `linden-qa-physics-tester` | 9 | nothing (read-only) |
-| Linden Level & Biome Synthesizer | `linden-level-biome-synthesizer` | 18 | scenes, snapshots |
+| Linden Level & Biome Synthesizer | `linden-level-biome-synthesizer` | 20 | scenes, snapshots |
 
 Each preset mounts its own `@deepseek-ai/dsh-mcp-client` row that spawns
 `bin/linden-agent-bridge.mjs` with `--agent <id>`. The bridge:

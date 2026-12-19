@@ -11,6 +11,7 @@ interface Window {
     /** Cursor settings as stored in project.linden.json right now (normalized) */
     readProjectCursor?: (projectPath: string) => Promise<import('../shared/cursorSettings').CursorSettings>
     saveProjectCursor?: (opts: { projectPath: string; cursor: import('../shared/cursorSettings').CursorSettings }) => Promise<{ status: string; message?: string }>
+    saveProjectCameraTypes?: (opts: { projectPath: string; cameraTypes: import('../shared/cameraTypes').CameraTypeDefinition[] }) => Promise<{ status: string; message?: string }>
     setWindowTitle?: (title: string) => Promise<void>
     getIpcChannels?: () => Promise<string[]>
     relaunchApp?: () => Promise<void>

@@ -31,6 +31,7 @@ import { SceneSerializer } from '../engine/scene/serializer'
 import { useEditorStore } from './store/editorStore'
 import { Icons } from './ui/Icons'
 import { useI18n } from './i18n/translations'
+import { normalizeCameraTypes } from '../shared/cameraTypes'
 import {
   createEntityCommand,
   deleteEntityCommand,
@@ -295,7 +296,19 @@ export const EditorLayout: React.FC = () => {
         setRightTab('agent')
         return
       }
-      if (event.type !== 'diff_proposed' || event.data.kind !== 'scene') return
+      if (event.type !== 'diff_proposed') return
+      if (event.data.kind === 'config') {
+        if (event.data.file.replace(/^\.\//, '') !== 'project.linden.json') return
+        try {
+          const config = JSON.parse(event.data.after)
+          useEditorStore.getState().setProjectSettings({ cameraTypes: normalizeCameraTypes(config.cameraTypes) })
+          showToast('Jenis kamera diperbarui oleh Agent.')
+        } catch {
+          // A malformed config diff is ignored; the user can reopen the project to reload it
+        }
+        return
+      }
+      if (event.data.kind !== 'scene') return
       const editor = useEditorStore.getState()
       if (!isAgentSceneForOpenScene(projectPath, event.data.file, editor.currentScenePath)) return
       if (editor.isDirty) {

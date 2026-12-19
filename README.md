@@ -525,6 +525,8 @@ The editor viewport, Play and the web export render through one module,
 - Image-based lighting: procedural RoomEnvironment by default, or an HDR/EXR from `assets/` as environment and background
 - Soft shadows (PCF) with the sun's shadow camera fitted to the scene and texel-scaled bias
 - Optional post-processing: GTAO ambient occlusion, bloom, SMAA/FXAA (EffectComposer on WebGL, TSL `RenderPipeline` on WebGPU; an effect that is unavailable is skipped with a warning)
+- UE-style `CineCamera`: full-frame filmback + focal length, f-stop, manual/tracking focus and optional depth of field (Bokeh on WebGL, TSL DOF on WebGPU). Every new project camera uses it, and legacy scenes containing `Camera` are converted automatically on load
+- Camera actor types: **Hierarchy → right-click → Camera** creates `Camera`, `Cine Camera`, `Third Person Camera (MMORPG)`, `First Person Camera` and `Orthographic Camera (2D)`, plus the user's own types saved in `project.linden.json` (`cameraTypes`). New cameras are inactive when the scene already has an active camera. The editor viewport draws a camera body and view frustum so the recording direction is visible, and the AI agent adds cameras by type through `linden_camera_types`/`linden_camera_add` (and can save custom types with `linden_camera_type_save`)
 - Project quality profile (**Project Settings → Graphics**): Low (no post-processing, 1024 shadows, no transmission), Medium, High
 
 **Materials** (`engine/materials`): 30+ PBR presets (teak/oak/walnut, steel, chrome, gold, copper, brushed aluminium,
@@ -770,6 +772,7 @@ const allComponents = player.getComponents()
 | `Transform` | Position, rotation, scale |
 | `MeshRenderer` | 3D mesh rendering |
 | `Camera` | Camera view and projection |
+| `CineCamera` | Filmback, focal length, f-stop, autofocus and depth of field (UE-style) |
 | `Light` | Directional, point, spot lights |
 | `RigidBody` | Physics simulation |
 | `Collider` | Collision detection |

@@ -1,3 +1,5 @@
+import type { CameraTypeDefinition } from '../cameraTypes'
+
 export type ExportPlatform = 'windows' | 'macos' | 'linux' | 'web' | 'android' | 'ios'
 export type ExportBackend = 'linden' | 'godot'
 export type ExportMode = 'debug' | 'release'
@@ -72,6 +74,8 @@ export interface LindenProjectConfig {
   }
   services?: any[]
   scenesInBuild?: string[]
+  /** User-defined camera actor types shown in the Hierarchy "Camera" menu and available to agents */
+  cameraTypes?: CameraTypeDefinition[]
   exportPresets?: ExportPreset[]
   agent?: AgentProjectSettings
 }

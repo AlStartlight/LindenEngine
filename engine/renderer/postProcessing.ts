@@ -9,6 +9,20 @@ import type { ColorGrade } from '../scene/SceneSettings'
  * of failing the frame.
  */
 
+/**
+ * Live depth-of-field parameters. The object is kept by reference so focus/aperture can change
+ * every frame (CineCamera autofocus) without rebuilding the post-processing chain.
+ */
+export interface DofOptions {
+  enabled: boolean
+  /** Focus distance from the camera in metres */
+  focus: number
+  /** BokehPass aperture uniform; larger = shallower depth of field */
+  aperture: number
+  /** Maximum blur radius, screen-space UV */
+  maxBlur: number
+}
+
 export interface PostFxOptions {
   ao: boolean
   aoIntensity: number
@@ -19,6 +33,7 @@ export interface PostFxOptions {
   antialias: 'none' | 'fxaa' | 'smaa'
   /** Display-referred grade applied after tone mapping (see sceneFactory.applySettings) */
   grade: ColorGrade
+  dof?: DofOptions | null
 }
 
 function gradeShader(): { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string } {
@@ -113,17 +128,34 @@ async function createComposerPipeline(
   size: { width: number; height: number },
   warn: (message: string) => void
 ): Promise<PostPipeline> {
-  const [{ EffectComposer }, { RenderPass }, { OutputPass }, { ShaderPass }] = await Promise.all([
+  const [{ EffectComposer }, { RenderPass }, { OutputPass }, { ShaderPass }, { BokehPass }] = await Promise.all([
     import('three/examples/jsm/postprocessing/EffectComposer.js'),
     import('three/examples/jsm/postprocessing/RenderPass.js'),
     import('three/examples/jsm/postprocessing/OutputPass.js'),
     import('three/examples/jsm/postprocessing/ShaderPass.js'),
+    import('three/examples/jsm/postprocessing/BokehPass.js'),
   ])
   const composer = new EffectComposer(renderer)
   composer.setPixelRatio(renderer.getPixelRatio())
   composer.setSize(size.width, size.height)
   composer.addPass(new RenderPass(scene, camera))
   const active: string[] = []
+  const dof = fx.dof ?? null
+  let dofPass: any = null
+  if (dof?.enabled) {
+    try {
+      dofPass = new BokehPass(scene, camera, {
+        focus: dof.focus,
+        aperture: dof.aperture,
+        maxblur: dof.maxBlur,
+      })
+      composer.addPass(dofPass)
+      active.push('dof')
+    } catch (err: any) {
+      dofPass = null
+      warn(`Depth of field tidak tersedia di WebGL: ${err?.message ?? err}`)
+    }
+  }
 
   if (fx.ao) {
     try {
@@ -181,7 +213,20 @@ async function createComposerPipeline(
 
   return {
     active,
-    render: () => composer.render(),
+    render: () => {
+      if (dofPass && dof) {
+        // Live uniforms: autofocus and f-stop changes apply without rebuilding the composer
+        const u = dofPass.uniforms
+        u.focus.value = dof.focus
+        u.aperture.value = dof.aperture
+        u.maxblur.value = dof.maxBlur
+        const cam = camera as THREE.PerspectiveCamera
+        u.aspect.value = cam.aspect ?? u.aspect.value
+        u.nearClip.value = cam.near ?? u.nearClip.value
+        u.farClip.value = cam.far ?? u.farClip.value
+      }
+      composer.render()
+    },
     setSize: (w, h) => {
       composer.setPixelRatio(renderer.getPixelRatio())
       composer.setSize(w, h)
@@ -231,6 +276,20 @@ async function createTslPipeline(
       active.push('bloom')
     } catch (err: any) {
       warn(`Bloom tidak tersedia di WebGPU: ${err?.message ?? err}`)
+    }
+  }
+  // CineCamera depth of field: live focus/f-stop uniforms, same settings as the WebGL BokehPass
+  let dofFocus: any = null
+  let dofFocal: any = null
+  if (fx.dof?.enabled) {
+    try {
+      const { dof } = await import('three/examples/jsm/tsl/display/DepthOfFieldNode.js')
+      dofFocus = tsl.uniform(fx.dof.focus)
+      dofFocal = tsl.uniform(Math.max(0.05, 0.08 / Math.max(0.001, fx.dof.aperture)))
+      color = dof(color, scenePass.getViewZNode(), dofFocus, dofFocal, tsl.float(1.0))
+      active.push('dof')
+    } catch (err: any) {
+      warn(`Depth of field tidak tersedia di WebGPU: ${err?.message ?? err}`)
     }
   }
   // Grading and AA both need display-referred color: tone map + sRGB first
@@ -293,7 +352,13 @@ async function createTslPipeline(
 
   return {
     active,
-    render: () => pipeline.render(),
+    render: () => {
+      if (dofFocus && dofFocal && fx.dof) {
+        dofFocus.value = fx.dof.focus
+        dofFocal.value = Math.max(0.05, 0.08 / Math.max(0.001, fx.dof.aperture))
+      }
+      pipeline.render()
+    },
     // RenderPipeline follows the renderer's size
     setSize: () => {},
     dispose: () => pipeline.dispose(),

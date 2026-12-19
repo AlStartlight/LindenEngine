@@ -17,7 +17,8 @@
       "summary": "Owns the scene graph: canonical .lscene v2 hierarchies, parent-child transforms, component wiring and structural validity.",
       "writes": [
         "scenes/*.lscene",
-        "project.linden.json (settings only via scene_apply)"
+        "project.linden.json (settings only via scene_apply)",
+        "project.linden.json (camera types)"
       ],
       "tools": [
         "project_info",
@@ -26,6 +27,10 @@
         "scene_apply",
         "component_list",
         "dimensions",
+        "camera_types",
+        "camera_add",
+        "camera_type_save",
+        "camera_type_delete",
         "play",
         "snapshot_create",
         "snapshot_list",
@@ -167,6 +172,8 @@
         "scene_apply",
         "component_list",
         "dimensions",
+        "camera_types",
+        "camera_add",
         "material_presets",
         "model_build",
         "asset_placeholder",

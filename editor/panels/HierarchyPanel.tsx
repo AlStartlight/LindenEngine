@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useEditorStore } from '../store/editorStore'
 import { useI18n } from '../i18n/translations'
 import {
@@ -7,6 +7,9 @@ import {
   duplicateEntityCommand,
   setParentCommand,
 } from '../commands/entityCommands'
+import { createCameraEntityCommand } from '../commands/cameraCommands'
+import { CameraTypeDialog } from '../windows/CameraTypeDialog'
+import { mergeCameraTypes, type CameraTypeDefinition } from '../../shared/cameraTypes'
 import { unpackPrefabCommand } from '../commands/prefabAndEventCommands'
 
 export interface HierarchyItem {
@@ -35,13 +38,17 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
     selectEntity,
     executeCommand,
     projectRuntime,
+    projectSettings,
   } = useEditorStore()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; targetId: string | null } | null>(null)
   const [draggedEntityId, setDraggedEntityId] = useState<string | null>(null)
+  const [cameraDialog, setCameraDialog] = useState<'new' | 'manage' | null>(null)
   const [, setTick] = useState(0)
+
+  const cameraTypes = useMemo(() => mergeCameraTypes(projectSettings.cameraTypes), [projectSettings.cameraTypes])
 
   // Re-render when world changes
   useEffect(() => {
@@ -142,6 +149,16 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
     setContextMenu(null)
   }
 
+  const handleCreateCamera = (type: CameraTypeDefinition) => {
+    const parentId = contextMenu?.targetId || null
+    executeCommand(
+      createCameraEntityCommand(type, parentId, {
+        onCreated: (entityId) => selectEntity(entityId, false),
+      })
+    )
+    setContextMenu(null)
+  }
+
   const renderEntityTree = (entityId: string, depth = 0): React.ReactNode => {
     const entity = world.getEntity(entityId)
     if (!entity) return null
@@ -160,6 +177,7 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
     const hasChildren = entity.childIds.length > 0
     const isExpanded = expandedIds.has(entity.id) || searchTag.length > 0 || searchName.length > 0
     const isPrefab = Boolean(entity.prefab)
+    const isCamera = entity.hasComponent('Camera') || entity.hasComponent('CineCamera')
 
     return (
       <div key={entity.id} className="select-none">
@@ -208,8 +226,8 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
           </span>
 
           {/* Type / Prefab Icon */}
-          <span className={isPrefab ? 'text-blue-400' : 'text-gray-400'}>
-            {isPrefab ? '📦' : entity.getComponent('MeshRenderer') ? '◼' : '○'}
+          <span className={isPrefab ? 'text-blue-400' : isCamera ? 'text-amber-400' : 'text-gray-400'}>
+            {isPrefab ? '📦' : isCamera ? '🎥' : entity.getComponent('MeshRenderer') ? '◼' : '○'}
           </span>
 
           {/* Entity Name */}
@@ -325,6 +343,44 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
             </div>
           </div>
 
+          <div className="relative group">
+            <button className="w-full text-left px-3 py-1.5 hover:bg-blue-600/50 flex items-center justify-between">
+              <span>{t('hierarchy.camera')}</span>
+              <span>▶</span>
+            </button>
+            <div className="hidden group-hover:block absolute left-full top-0 bg-[#16213e] border border-gray-700/80 rounded shadow-2xl min-w-56 py-1 max-h-96 overflow-y-auto">
+              {cameraTypes.map((type) => (
+                <button
+                  key={type.id}
+                  className="w-full text-left px-3 py-1 hover:bg-blue-600/50 whitespace-nowrap"
+                  title={type.description}
+                  onClick={() => handleCreateCamera(type)}
+                >
+                  {type.name}
+                </button>
+              ))}
+              <div className="border-t border-gray-700/60 my-1" />
+              <button
+                className="w-full text-left px-3 py-1 hover:bg-blue-600/50 whitespace-nowrap text-blue-300"
+                onClick={() => {
+                  setContextMenu(null)
+                  setCameraDialog('new')
+                }}
+              >
+                {t('hierarchy.new_camera_type')}
+              </button>
+              <button
+                className="w-full text-left px-3 py-1 hover:bg-blue-600/50 whitespace-nowrap text-blue-300"
+                onClick={() => {
+                  setContextMenu(null)
+                  setCameraDialog('manage')
+                }}
+              >
+                {t('hierarchy.manage_camera_types')}
+              </button>
+            </div>
+          </div>
+
           <div className="border-t border-gray-700/60 my-1" />
 
           {contextMenu.targetId && (
@@ -372,6 +428,8 @@ export const HierarchyPanel: React.FC<HierarchyPanelProps> = ({
           )}
         </div>
       )}
+
+      {cameraDialog && <CameraTypeDialog initialMode={cameraDialog} onClose={() => setCameraDialog(null)} />}
     </div>
   )
 }

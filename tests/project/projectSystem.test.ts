@@ -12,6 +12,7 @@ import {
   clearRecentProjectsList,
 } from '../../editor/project/projectIO'
 import { useEditorStore } from '../../editor/store/editorStore'
+import { CineCamera } from '../../engine/renderer/Components'
 
 describe('Project System (Spec §4 & §5.1)', () => {
   beforeEach(async () => {
@@ -32,6 +33,34 @@ describe('Project System (Spec §4 & §5.1)', () => {
       expect(scene.name).toBe('Main')
       expect(Array.isArray(scene.entities)).toBe(true)
       expect(scene.entities.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('uses a UE-style CineCamera on every camera in generated projects', () => {
+    const cases = [
+      { template: 'empty-3d', cameraName: 'Main Camera', fov: 60, orthographic: false },
+      { template: 'empty-2d', cameraName: 'Main Camera 2D', fov: null, orthographic: true },
+      { template: '3d-fps', cameraName: 'Head Camera', fov: 75, orthographic: false },
+    ] as const
+
+    for (const item of cases) {
+      const scene = generateTemplateScene(item.template, 'Main')
+      const cameraEntity = scene.entities.find((e: any) => e.name === item.cameraName)
+      expect(cameraEntity, `${item.template} camera`).toBeTruthy()
+
+      // No template should still ship the FOV-only Camera component
+      expect(scene.entities.some((e: any) => e.components.some((c: any) => c.type === 'Camera'))).toBe(false)
+      const data = cameraEntity.components.find((c: any) => c.type === 'CineCamera')?.data
+      expect(data, `${item.template} CineCamera data`).toBeTruthy()
+
+      const camera = Object.assign(new CineCamera(), data)
+      if (item.orthographic) {
+        expect(camera.isOrthographic).toBe(true)
+        expect(camera.orthoSize).toBe(5)
+      } else {
+        // Filmback + lens reproduce the legacy vertical framing at 16:9
+        expect(camera.getEffectiveFov(16 / 9)).toBeCloseTo(item.fov!, 0)
+      }
     }
   })
 

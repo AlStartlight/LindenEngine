@@ -43,10 +43,13 @@ export class Camera extends Component {
   public near: number = 0.1
   public far: number = 1000
   public isActive: boolean = true
+  /** Orthographic projection; `fov` is ignored and `orthoSize` is the half-height in world units */
+  public isOrthographic: boolean = false
+  public orthoSize: number = 5
   public backgroundColor = { r: 0.1, g: 0.1, b: 0.1, a: 1 }
 
-  constructor() {
-    super('Camera')
+  constructor(name: string = 'Camera') {
+    super(name)
   }
 
   getProjectionMatrix(): Float32Array {
@@ -80,6 +83,98 @@ export class Camera extends Component {
     cloned.aspect = this.aspect
     cloned.near = this.near
     cloned.far = this.far
+    cloned.isActive = this.isActive
+    cloned.isOrthographic = this.isOrthographic
+    cloned.orthoSize = this.orthoSize
+    return cloned
+  }
+}
+
+const clampNumber = (value: number, min: number, max: number): number =>
+  Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min
+
+/**
+ * CineCamera Component — film camera modelled after Unreal Engine's CineCameraActor.
+ *
+ * Instead of a raw FOV, the lens is described with a filmback (sensor size in mm) and a focal
+ * length in mm, exactly like UE5's Filmback / Lens / Focus settings. The runtime derives the
+ * vertical FOV from `sensorWidth` and `focalLength` for the current output aspect ratio, and can
+ * drive the DOF post-process from `focusMethod`, `focusTarget`, `focusDistance` and `fStop`.
+ *
+ * A CineCamera replaces a Camera on the same entity: it is the active game camera when its
+ * `isActive` is true. `Camera` remains the lightweight FOV-based camera.
+ */
+export class CineCamera extends Camera {
+  // --- Filmback Settings (mm) -------------------------------------------------------------
+  /** Sensor width in millimetres. 36 mm = full frame, 23.76 mm = UE5 16:9 filmback. */
+  public sensorWidth: number = 36
+  /** Sensor height in millimetres (informational; FOV is derived from width + output aspect). */
+  public sensorHeight: number = 24
+  // --- Lens Settings ----------------------------------------------------------------------
+  public focalLength: number = 35
+  public minFocalLength: number = 8
+  public maxFocalLength: number = 300
+  public fStop: number = 2.8
+  public minFStop: number = 1.2
+  public maxFStop: number = 22
+  // --- Focus Settings ---------------------------------------------------------------------
+  public focusMethod: 'manual' | 'tracking' = 'manual'
+  /** Manual focus distance from the camera in metres (used when no focusTarget is set). */
+  public focusDistance: number = 10
+  /** Entity id to focus on; when set the runtime tracks this entity's origin. */
+  public focusTarget: string = ''
+  /** Auto-focus smoothing (1/s); 0 snaps immediately. */
+  public focusSmoothing: number = 6
+  // --- Depth of field ---------------------------------------------------------------------
+  public dofEnabled: boolean = false
+  /** Maximum blur radius of the bokeh pass (screen-space UV), 0.01 is a good cinematic start. */
+  public bokehMaxBlur: number = 0.01
+
+  constructor() {
+    super('CineCamera')
+  }
+
+  /** Vertical FOV in degrees for the given aspect, derived from filmback + focal length. */
+  getEffectiveFov(aspect: number = 16 / 9): number {
+    const focal = clampNumber(this.focalLength, this.minFocalLength, this.maxFocalLength)
+    const sensorWidth = Math.max(0.001, this.sensorWidth)
+    const safeAspect = Math.max(0.0001, aspect)
+    // UE's lens FOV is horizontal for the filmback; Three.js PerspectiveCamera.fov is vertical.
+    const halfHorizontal = Math.atan(sensorWidth / (2 * focal))
+    const halfVertical = Math.atan(Math.tan(halfHorizontal) / safeAspect)
+    return (2 * Math.atan(Math.max(0, Math.tan(halfVertical))) * 180) / Math.PI
+  }
+
+  /** Convert the physical f-stop into the BokehPass aperture uniform (2.8 → 0.025). */
+  getBokehAperture(): number {
+    const stop = clampNumber(this.fStop, this.minFStop, this.maxFStop)
+    return 0.025 * (2.8 / stop)
+  }
+
+  override clone(): CineCamera {
+    const cloned = new CineCamera()
+    cloned.fov = this.fov
+    cloned.aspect = this.aspect
+    cloned.near = this.near
+    cloned.far = this.far
+    cloned.isActive = this.isActive
+    cloned.isOrthographic = this.isOrthographic
+    cloned.orthoSize = this.orthoSize
+    cloned.backgroundColor = { ...this.backgroundColor }
+    cloned.sensorWidth = this.sensorWidth
+    cloned.sensorHeight = this.sensorHeight
+    cloned.focalLength = this.focalLength
+    cloned.minFocalLength = this.minFocalLength
+    cloned.maxFocalLength = this.maxFocalLength
+    cloned.fStop = this.fStop
+    cloned.minFStop = this.minFStop
+    cloned.maxFStop = this.maxFStop
+    cloned.focusMethod = this.focusMethod
+    cloned.focusDistance = this.focusDistance
+    cloned.focusTarget = this.focusTarget
+    cloned.focusSmoothing = this.focusSmoothing
+    cloned.dofEnabled = this.dofEnabled
+    cloned.bokehMaxBlur = this.bokehMaxBlur
     return cloned
   }
 }

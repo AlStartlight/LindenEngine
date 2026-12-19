@@ -20,6 +20,7 @@ export const IPC_INVOKE_CHANNELS = [
   'project:saveGraphics',
   'project:saveCursor',
   'project:readCursor',
+  'project:saveCameraTypes',
   'project:recent:list',
   'project:recent:add',
   'project:recent:remove',
