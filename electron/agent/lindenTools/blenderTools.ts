@@ -194,8 +194,9 @@ const RigCharacterArgs = z
     name: z.string().min(1).max(64),
     sourceModel: z.string().min(1).max(256).optional(),
     spec: BlenderSpecSchema.optional(),
-    rigType: z.enum(['humanoid_biped', 'mechanical_biped']).optional(),
+    rigType: z.enum(['humanoid_biped', 'mechanical_biped', 'quadruped']).optional(),
     height: z.number().positive().max(100).optional(),
+    facing: z.enum(['negative_y', 'positive_y']).optional(),
     actions: z.array(z.string().min(1).max(32)).max(32).optional(),
     target: TargetSchema.optional(),
   })
@@ -442,16 +443,18 @@ export const BLENDER_TOOLS: Record<string, ToolDefinition> = {
   linden_blender_rig_character: {
     name: 'linden_blender_rig_character',
     description:
-      'Menerapkan rigging bipedal, skinning, dan menghasilkan suite animasi locomotion lengkap (Idle, Walk, Run, Jump_Start, Fall, Land, Crouch_Idle, Crouch_Walk, Attack) ' +
-      'pada model karakter dari spec atau file GLB yang ada di assets/. Output .glb siap pakai dengan Three.js SkinnedMesh dan CharacterAnimator.',
+      'Menerapkan rigging humanoid atau hewan berkaki empat (quadruped), skinning, dan menghasilkan suite animasi locomotion lengkap ' +
+      '(Idle, Walk, Run, Jump_Start, Fall, Land, Crouch_Idle, Crouch_Walk, Attack) pada model karakter/hewan dari spec atau file GLB yang ada di assets/. ' +
+      'Output .glb siap pakai dengan Three.js SkinnedMesh, CharacterAnimator, dan selalu menghadap -Z (depan karakter engine) sehingga W/S/A/D tidak tertukar.',
     parameters: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Nama karakter, juga nama file default assets/models/<nama>.glb' },
         sourceModel: { type: 'string', description: 'Path file .glb sumber di assets/ (opsional jika menggunakan spec)' },
         spec: { type: 'object', description: 'BlenderSpec deklaratif untuk membuat model mesh baru sebelum dirig' },
-        rigType: { type: 'string', enum: ['humanoid_biped', 'mechanical_biped'], description: 'Tipe rig (default humanoid_biped)' },
+        rigType: { type: 'string', enum: ['humanoid_biped', 'mechanical_biped', 'quadruped'], description: 'Tipe rig (default humanoid_biped); gunakan quadruped untuk anjing, rubah, kucing, kuda, dan hewan berkaki empat lain' },
         height: { type: 'number', description: 'Tinggi karakter dalam meter (default dihitung dari bounding box atau 1.8)' },
+        facing: { type: 'string', enum: ['negative_y', 'positive_y'], description: 'Arah depan model sumber di Blender (quadruped); negative_y default, gunakan positive_y untuk GLB yang menghadap +Y. Output akhir selalu dinormalisasi menghadap -Z di engine.' },
         actions: { type: 'array', items: { type: 'string' }, description: 'Daftar animasi yang digenerate (default: full locomotion set)' },
         target: { type: 'string', description: 'Tujuan file .glb di assets/ (default assets/models/<nama>.glb)' },
       },
@@ -462,12 +465,13 @@ export const BLENDER_TOOLS: Record<string, ToolDefinition> = {
       if (!blenderTurnActive()) return { success: false, error: BLENDER_MODE_OFF_ERROR }
       const parsed = RigCharacterArgs.safeParse(args)
       if (!parsed.success) return { success: false, error: `Argumen tidak valid: ${zodMessage(parsed.error)}` }
-      const { name, sourceModel, spec, rigType, height, actions, target } = parsed.data
+      const { name, sourceModel, spec, rigType, height, facing, actions, target } = parsed.data
       try {
         return await buildJob(projectPath, name, target, (jobDir) => {
           const rigConfig = {
             type: rigType ?? 'humanoid_biped',
             height,
+            ...(facing ? { facing } : {}),
             generateLocomotion: true,
             actions,
           }

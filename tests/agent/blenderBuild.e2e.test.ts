@@ -15,6 +15,13 @@ const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'linden-blender-e2e-se
 setBridgeSettingsDir(settingsDir)
 const status = await detectBlender({ refresh: true })
 
+/** The JSON chunk of a GLB, for asserting exported node transforms and clips. */
+function glbJson(file: string): any {
+  const glb = fs.readFileSync(file)
+  const length = glb.readUInt32LE(12)
+  return JSON.parse(glb.subarray(20, 20 + length).toString('utf8'))
+}
+
 describe.skipIf(!status.found)(`linden_blender_build with a real Blender (${status.version ?? 'tidak ditemukan'})`, () => {
   let dir: string
   beforeAll(() => {
@@ -120,5 +127,36 @@ describe.skipIf(!status.found)(`linden_blender_build with a real Blender (${stat
     expect(fs.readFileSync(file).subarray(0, 4).toString('latin1')).toBe('glTF')
     expect(res.data.blender.bones).toBe(22)
     expect(res.data.blender.animations).toEqual(expect.arrayContaining(['Idle', 'Walk', 'Run', 'Jump_Start', 'Fall', 'Land']))
+    // A -Y-front Blender character is normalized to Linden's -Z forward (glTF +Y root is rotated 180 deg).
+    const json = glbJson(file)
+    const armature = json.nodes.find((n: any) => n.name === 'CharacterArmature')
+    expect(Math.abs(armature?.rotation?.[1] ?? 0)).toBeGreaterThan(0.99)
+  }, 180_000)
+
+  it('rigs a quadruped animal and generates the animal gait clips', async () => {
+    const res = await LINDEN_TOOLS.linden_blender_rig_character.execute(dir, {
+      name: 'Meadow Fox Test',
+      rigType: 'quadruped',
+      height: 0.8,
+      spec: {
+        objects: [
+          { name: 'body', primitive: 'cube', scale: [0.4, 0.9, 0.5], location: [0, 0, 0.5], material: { baseColor: '#cc7733' } },
+          { name: 'head', primitive: 'uv_sphere', params: { radius: 0.2 }, location: [0, -0.55, 0.62], material: { baseColor: '#dd9955' } },
+          { name: 'leg_fl', primitive: 'cube', scale: [0.1, 0.1, 0.4], location: [0.15, -0.3, 0.2], material: { baseColor: '#442211' } },
+          { name: 'leg_fr', primitive: 'cube', scale: [0.1, 0.1, 0.4], location: [-0.15, -0.3, 0.2], material: { baseColor: '#442211' } },
+          { name: 'leg_hl', primitive: 'cube', scale: [0.1, 0.1, 0.4], location: [0.15, 0.3, 0.2], material: { baseColor: '#442211' } },
+          { name: 'leg_hr', primitive: 'cube', scale: [0.1, 0.1, 0.4], location: [-0.15, 0.3, 0.2], material: { baseColor: '#442211' } },
+          { name: 'tail', primitive: 'cube', scale: [0.14, 0.6, 0.16], location: [0, 0.7, 0.45], material: { baseColor: '#aa5522' } },
+        ],
+      },
+    })
+    expect(res.error).toBeUndefined()
+    expect(res.success).toBe(true)
+    expect(res.data.blender.bones).toBe(23)
+    expect(res.data.blender.animations).toEqual(expect.arrayContaining(['Idle', 'Walk', 'Run', 'Jump_Start', 'Fall', 'Land']))
+    // Default -Y-front quadruped is normalized the same way, so W/S/A/D controls point forward.
+    const json = glbJson(path.join(dir, res.data.path))
+    const armature = json.nodes.find((n: any) => n.name === 'QuadrupedArmature')
+    expect(Math.abs(armature?.rotation?.[1] ?? 0)).toBeGreaterThan(0.99)
   }, 180_000)
 })
