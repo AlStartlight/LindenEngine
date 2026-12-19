@@ -86,6 +86,12 @@ interface Window {
     factoryPreview?: (req: { projectPath: string; factory: string; exportName?: string; options?: Record<string, unknown> }) => Promise<Uint8Array>
     agentAbortPrompt?: (sessionId: string) => Promise<boolean>
     agentReplyPermission?: (requestId: string, allow: boolean, sessionId?: string) => Promise<any>
+    agentReplyQuestion?: (
+      requestId: string,
+      answers: import('../shared/agentTypes').AgentQuestionAnswer,
+      sessionId?: string
+    ) => Promise<any>
+    agentCancelQuestion?: (requestId: string, sessionId?: string, message?: string) => Promise<any>
     agentSetAutoApprove?: (enabled: boolean) => Promise<any>
     agentGetAutoApprove?: () => Promise<boolean>
     agentApplyDiff?: (diffId: string) => Promise<boolean>

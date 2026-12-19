@@ -209,6 +209,42 @@ export interface AgentPermissionRequest {
   timestamp: number
 }
 
+/** One choice the agent offered for a question (label is the value OpenCode accepts) */
+export interface AgentQuestionOption {
+  label: string
+  value: string
+  description?: string
+}
+
+/** One question inside a question form; the agent waits until every required one is answered */
+export interface AgentQuestion {
+  /** OpenCode form field key (q0, q1, ...), used as the answer key */
+  key: string
+  /** Short label from the agent's question tool, e.g. "Database" */
+  header?: string
+  /** Full question text */
+  question: string
+  options: AgentQuestionOption[]
+  /** Several choices may be selected */
+  multiple: boolean
+  /** The user may type an answer that is not one of the options */
+  custom: boolean
+  /** An answer is required before the form can be submitted */
+  required: boolean
+}
+
+/** A question form raised by OpenCode's question tool (active turn stays blocked until answered) */
+export interface AgentQuestionRequest {
+  id: string
+  sessionId: string
+  title: string
+  questions: AgentQuestion[]
+  timestamp: number
+}
+
+/** Answers keyed by AgentQuestion.key: a string for single choice, an array for multiple choice */
+export type AgentQuestionAnswer = Record<string, string | string[]>
+
 /** agent:prompt payload (panel -> main -> AgentHost.submitPrompt) */
 export interface AgentPromptOptions {
   sessionId?: string
@@ -238,6 +274,10 @@ export type AgentEvent =
   | { type: 'permission_requested'; sessionId?: string; data: AgentPermissionRequest }
   /** A request was answered (here or by OpenCode rejecting its whole batch) */
   | { type: 'permission_resolved'; sessionId?: string; data: { id: string } }
+  /** The agent asked the user a question; the turn stays blocked until it is answered */
+  | { type: 'question_requested'; sessionId?: string; data: AgentQuestionRequest }
+  /** The question form was answered or dismissed */
+  | { type: 'question_resolved'; sessionId?: string; data: { id: string } }
   | { type: 'error'; sessionId?: string; data: { message: string } }
 
 export interface PromptTemplate {

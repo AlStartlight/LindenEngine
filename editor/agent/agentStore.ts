@@ -5,6 +5,8 @@ import {
   AgentSessionInfo,
   AgentDiffItem,
   AgentPermissionRequest,
+  AgentQuestionAnswer,
+  AgentQuestionRequest,
   AgentMode,
   AgentEvent,
   AgentTurn,
@@ -25,6 +27,8 @@ interface AgentState {
   pendingDiffs: AgentDiffItem[]
   /** Permission prompts waiting for an answer, oldest first; the card shows the first */
   permissionQueue: AgentPermissionRequest[]
+  /** Question forms waiting for an answer, oldest first; the card shows the first */
+  questionQueue: AgentQuestionRequest[]
   /** When true, agent actions and tool executions are automatically approved without user prompts */
   autoApprove: boolean
   mode: AgentMode
@@ -51,12 +55,19 @@ interface AgentState {
   applyDiff: (diffId: string) => Promise<void>
   rejectDiff: (diffId: string) => Promise<void>
   replyPermission: (allow: boolean) => Promise<void>
+  replyQuestion: (answers: AgentQuestionAnswer) => Promise<void>
+  /** Dismiss the question and let the agent pick its own answer */
+  delegateQuestion: () => Promise<void>
   setAutoApprove: (enabled: boolean) => Promise<void>
   setMode: (mode: AgentMode) => void
   loadTemplates: () => Promise<void>
 }
 
 const electronApi = () => (typeof window !== 'undefined' ? window.electronAPI : undefined)
+
+/** OpenCode hands this message to the model when the user lets the agent decide a question */
+export const DELEGATE_QUESTION_MESSAGE =
+  'Pengguna menyerahkan pertanyaan ini kepada AI. Silakan putuskan sendiri dengan pilihan terbaik lalu lanjutkan.'
 
 const withTurns = (turns: AgentTurn[]) => ({ turns, isGenerating: isTurnRunning(turns[turns.length - 1]) })
 
@@ -85,6 +96,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   turns: [],
   pendingDiffs: [],
   permissionQueue: [],
+  questionQueue: [],
   autoApprove: typeof localStorage !== 'undefined' ? localStorage.getItem('linden:agent:auto-approve') === 'true' : false,
   mode: 'build',
   isGenerating: false,
@@ -117,6 +129,17 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       case 'permission_resolved':
         set((s) => ({ permissionQueue: s.permissionQueue.filter((r) => r.id !== event.data.id) }))
         return
+      case 'question_requested':
+        // Questions always need the user, even in auto-approve mode
+        set((s) => ({
+          questionQueue: s.questionQueue.some((r) => r.id === event.data.id)
+            ? s.questionQueue
+            : [...s.questionQueue, event.data],
+        }))
+        return
+      case 'question_resolved':
+        set((s) => ({ questionQueue: s.questionQueue.filter((r) => r.id !== event.data.id) }))
+        return
       case 'error':
         set({ error: event.data.message })
         return
@@ -126,7 +149,10 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     const { currentSessionId, turns, sessions } = get()
     if (event.type === 'turn_ended') {
       // Requests of a finished turn can no longer be answered
-      set((s) => ({ permissionQueue: s.permissionQueue.filter((r) => r.sessionId !== event.sessionId) }))
+      set((s) => ({
+        permissionQueue: s.permissionQueue.filter((r) => r.sessionId !== event.sessionId),
+        questionQueue: s.questionQueue.filter((r) => r.sessionId !== event.sessionId),
+      }))
     }
     if (event.sessionId === currentSessionId) {
       set(withTurns(applyTurnEvent(turns, event)))
@@ -152,6 +178,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       currentSessionId: null,
       pendingDiffs: [],
       permissionQueue: [],
+      questionQueue: [],
       error: null,
       ...withTurns([]),
     })
@@ -194,7 +221,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
       await invokeIpc(() => api.agentStop!())
       await get().refreshStatus()
     }
-    set({ initializedFor: null, sessions: [], currentSessionId: null, permissionQueue: [], pendingDiffs: [], ...withTurns([]) })
+    set({ initializedFor: null, sessions: [], currentSessionId: null, permissionQueue: [], questionQueue: [], pendingDiffs: [], ...withTurns([]) })
   },
 
   loadProviders: async () => {
@@ -355,6 +382,42 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     set((s) => ({ permissionQueue: s.permissionQueue.filter((r) => r.id !== head.id) }))
     if (api?.agentReplyPermission) {
       await invokeIpc(() => api.agentReplyPermission!(head.id, allow, head.sessionId))
+    }
+  },
+
+  replyQuestion: async (answers: AgentQuestionAnswer) => {
+    const api = electronApi()
+    const [head] = get().questionQueue
+    if (!head) return
+    // Drop it right away so the next question shows without waiting for IPC
+    set((s) => ({ questionQueue: s.questionQueue.filter((r) => r.id !== head.id) }))
+    if (api?.agentReplyQuestion) {
+      try {
+        await invokeIpc(() => api.agentReplyQuestion!(head.id, answers, head.sessionId))
+      } catch (e: any) {
+        // Keep the form answerable if the reply never reached OpenCode
+        set((s) => ({
+          questionQueue: s.questionQueue.some((r) => r.id === head.id) ? s.questionQueue : [head, ...s.questionQueue],
+          error: e?.message || String(e),
+        }))
+      }
+    }
+  },
+
+  delegateQuestion: async () => {
+    const api = electronApi()
+    const [head] = get().questionQueue
+    if (!head) return
+    set((s) => ({ questionQueue: s.questionQueue.filter((r) => r.id !== head.id) }))
+    if (api?.agentCancelQuestion) {
+      try {
+        await invokeIpc(() => api.agentCancelQuestion!(head.id, head.sessionId, DELEGATE_QUESTION_MESSAGE))
+      } catch (e: any) {
+        set((s) => ({
+          questionQueue: s.questionQueue.some((r) => r.id === head.id) ? s.questionQueue : [head, ...s.questionQueue],
+          error: e?.message || String(e),
+        }))
+      }
     }
   },
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { TurnView, TurnStatusBar } from '../agent/TurnView'
 import { PermissionCard } from '../agent/PermissionCard'
+import { QuestionCard } from '../agent/QuestionCard'
 import { isTurnRunning } from '../../shared/agentTurnReducer'
 import { useAgentStore } from '../agent/agentStore'
 import { useEditorStore } from '../store/editorStore'
@@ -23,6 +24,7 @@ export const AgentPanel: React.FC = () => {
     turns,
     pendingDiffs,
     permissionQueue,
+    questionQueue,
     autoApprove,
     mode,
     isGenerating,
@@ -40,6 +42,8 @@ export const AgentPanel: React.FC = () => {
     applyDiff,
     rejectDiff,
     replyPermission,
+    replyQuestion,
+    delegateQuestion,
     setAutoApprove,
     setMode,
   } = useAgentStore()
@@ -286,6 +290,17 @@ export const AgentPanel: React.FC = () => {
           total={permissionQueue.length}
           projectPath={projectPath}
           onReply={replyPermission}
+        />
+      )}
+
+      {/* Question from the agent: always shown, even in auto-approve mode, since only the user can answer it */}
+      {questionQueue.length > 0 && (
+        <QuestionCard
+          request={questionQueue[0]}
+          position={1}
+          total={questionQueue.length}
+          onReply={replyQuestion}
+          onDelegate={delegateQuestion}
         />
       )}
 

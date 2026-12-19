@@ -151,6 +151,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   agentAbortPrompt: (sessionId: string) => invoke('agent:abort', sessionId),
   agentReplyPermission: (requestId: string, allow: boolean, sessionId?: string) =>
     invoke('agent:permission:reply', { requestId, allow, sessionId }),
+  agentReplyQuestion: (
+    requestId: string,
+    answers: import('../shared/agentTypes').AgentQuestionAnswer,
+    sessionId?: string
+  ) => invoke('agent:question:reply', { requestId, answers, sessionId }),
+  agentCancelQuestion: (requestId: string, sessionId?: string, message?: string) =>
+    invoke('agent:question:cancel', { requestId, sessionId, message }),
   agentSetAutoApprove: (enabled: boolean) => invoke('agent:auto-approve:set', enabled),
   agentGetAutoApprove: () => invoke('agent:auto-approve:get'),
   agentApplyDiff: (diffId: string) => invoke('agent:diff:apply', diffId),
@@ -305,6 +312,12 @@ declare global {
       blenderSetPath?: (path: string) => Promise<import('../shared/blenderTypes').BlenderStatus>
       agentAbortPrompt?: (sessionId: string) => Promise<boolean>
       agentReplyPermission?: (requestId: string, allow: boolean, sessionId?: string) => Promise<any>
+      agentReplyQuestion?: (
+        requestId: string,
+        answers: import('../shared/agentTypes').AgentQuestionAnswer,
+        sessionId?: string
+      ) => Promise<any>
+      agentCancelQuestion?: (requestId: string, sessionId?: string, message?: string) => Promise<any>
       agentSetAutoApprove?: (enabled: boolean) => Promise<any>
       agentGetAutoApprove?: () => Promise<boolean>
       agentApplyDiff?: (diffId: string) => Promise<boolean>

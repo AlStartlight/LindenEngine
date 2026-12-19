@@ -12,10 +12,13 @@ import {
   AgentSessionInfo,
   AgentDiffItem,
   AgentPermissionRequest,
+  AgentQuestionAnswer,
+  AgentQuestionRequest,
   AgentEvent,
   AgentTurn,
   AgentPromptOptions,
 } from '../../shared/agentTypes'
+import { questionRequestFromForm } from './questionForms'
 import type { LindenMcpServer } from './LindenMcpServer'
 import { AgentBridgeService } from './AgentBridgeService'
 import type { LindenCallContext } from './lindenBridgeTypes'
@@ -173,6 +176,10 @@ export class AgentHost {
   private activeProvider: string | null = null
 
   private pendingPermissions = new Map<string, AgentPermissionRequest>()
+  /** Question forms waiting for an answer; the active turn is blocked until answered */
+  private pendingQuestions = new Map<string, AgentQuestionRequest>()
+  /** Question forms whose answer is currently being sent to OpenCode */
+  private resolvingQuestions = new Set<string>()
   private proposedDiffs = new Map<string, AgentDiffItem>()
   private tracker = new TurnTracker((ev) => this.emitEvent(ev))
   /** Sessions that already got this app version's Linden instructions */
@@ -512,6 +519,8 @@ export class AgentHost {
     this.tracker.dispose()
     this.tracker = new TurnTracker((ev) => this.emitEvent(ev))
     this.instructedSessions.clear()
+    this.pendingQuestions.clear()
+    this.resolvingQuestions.clear()
 
     const proc = this.opencodeProcess
     this.opencodeProcess = null
@@ -697,6 +706,7 @@ export class AgentHost {
     }
     await client.session.update({ sessionID: sessionId, permissions: this.getEffectivePermissions() })
     this.tracker.watch(sessionId, info?.tokens)
+    await this.syncPendingQuestions(sessionId)
   }
 
   /**
@@ -856,6 +866,96 @@ export class AgentHost {
     this.emitEvent({ type: 'permission_resolved', sessionId, data: { id: requestId } })
   }
 
+  /**
+   * Answer a question form from the question tool. Answers use the form field keys
+   * (q0, q1, ...); OpenCode accepts any string when the field allows custom answers.
+   */
+  async replyQuestion(requestId: string, answer: AgentQuestionAnswer, sessionId?: string): Promise<void> {
+    const req = this.pendingQuestions.get(requestId)
+    const targetSessionId = sessionId || req?.sessionId || this.activeSessionId
+    if (!this.client || !targetSessionId) {
+      this.resolveQuestion(requestId, targetSessionId ?? undefined)
+      return
+    }
+    await this.settleQuestion(targetSessionId, requestId, () =>
+      this.client!.session.form.reply({ sessionID: targetSessionId, formID: requestId as any, answer })
+    )
+  }
+
+  /**
+   * Dismiss a question form. With a message OpenCode hands that message to the model
+   * (the agent continues on its own); without one the question tool is cancelled.
+   */
+  async cancelQuestion(requestId: string, sessionId?: string, message?: string): Promise<void> {
+    const req = this.pendingQuestions.get(requestId)
+    const targetSessionId = sessionId || req?.sessionId || this.activeSessionId
+    if (!this.client || !targetSessionId) {
+      this.resolveQuestion(requestId, targetSessionId ?? undefined)
+      return
+    }
+    await this.settleQuestion(targetSessionId, requestId, () =>
+      this.client!.session.form.cancel({
+        sessionID: targetSessionId,
+        formID: requestId as any,
+        ...(message ? { message } : {}),
+      })
+    )
+  }
+
+  /**
+   * Re-emit question forms OpenCode still has pending for a session. Events can be
+   * missed across a stream reconnect or renderer reload; without this the turn would
+   * stay blocked with no card to answer it.
+   */
+  private async syncPendingQuestions(sessionId: string): Promise<void> {
+    if (!this.client) return
+    try {
+      const forms = (await this.client.session.form?.list?.({ sessionID: sessionId })) ?? []
+      for (const form of forms) {
+        const req = questionRequestFromForm(form)
+        if (!req || this.resolvingQuestions.has(req.id)) continue
+        this.pendingQuestions.set(req.id, req)
+        this.emitEvent({ type: 'question_requested', sessionId: req.sessionId, data: req })
+      }
+    } catch (_) {
+      // Older servers may not expose the form API; live form.created events still work
+    }
+  }
+
+  /**
+   * Send a question answer/cancel and only drop the card once OpenCode accepted it.
+   * An error for a form that is already settled is not a failure: the event may have
+   * been missed, so close the card instead of leaving an unanswerable question open.
+   */
+  private async settleQuestion(sessionId: string, requestId: string, send: () => Promise<void>): Promise<void> {
+    this.resolvingQuestions.add(requestId)
+    try {
+      try {
+        await send()
+      } catch (e: any) {
+        let detail: any = null
+        try {
+          detail = await this.client!.session.form?.get?.({ sessionID: sessionId, formID: requestId as any })
+        } catch {
+          // Form API unavailable; treat as a normal send failure
+        }
+        if (detail?.state?.status === 'answered' || detail?.state?.status === 'cancelled') {
+          this.resolveQuestion(requestId, sessionId)
+          return
+        }
+        throw e
+      }
+      this.resolveQuestion(requestId, sessionId)
+    } finally {
+      this.resolvingQuestions.delete(requestId)
+    }
+  }
+
+  private resolveQuestion(requestId: string, sessionId?: string): void {
+    if (!this.pendingQuestions.delete(requestId)) return
+    this.emitEvent({ type: 'question_resolved', sessionId, data: { id: requestId } })
+  }
+
   getTemplates() {
     return PROMPT_TEMPLATES
   }
@@ -884,6 +984,24 @@ export class AgentHost {
   handleEvent(ev: { type: string; created?: number; data?: any }): void {
     this.tracker.handle(ev)
     const d = ev.data ?? {}
+
+    // OpenCode v2 raises the question tool as a form (metadata.kind = "question").
+    // Questions are never auto-approved: without an answer form the turn stays blocked.
+    if (ev.type === 'form.created') {
+      const form = d.form
+      if (form?.metadata?.kind !== 'question') return
+      if (!form.sessionID || !this.tracker.isWatched(form.sessionID)) return
+      const req = questionRequestFromForm(form)
+      if (!req || this.resolvingQuestions.has(req.id)) return
+      this.pendingQuestions.set(req.id, req)
+      this.emitEvent({ type: 'question_requested', sessionId: req.sessionId, data: req })
+      return
+    }
+    if (ev.type === 'form.replied' || ev.type === 'form.cancelled') {
+      if (!d.sessionID || !this.tracker.isWatched(d.sessionID)) return
+      this.resolveQuestion(d.id, d.sessionID)
+      return
+    }
 
     // When autoApprove is enabled, reply immediately for all sessions (including child/sub-agent sessions)
     // without requiring user prompt cards or filtering by watched session.

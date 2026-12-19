@@ -1413,6 +1413,16 @@ handle('agent:permission:reply', async (_event, { requestId, allow, sessionId }:
   return { success: true }
 })
 
+handle('agent:question:reply', async (_event, { requestId, answers, sessionId }: any) => {
+  await AgentHost.getInstance().replyQuestion(requestId, answers, sessionId)
+  return { success: true }
+})
+
+handle('agent:question:cancel', async (_event, { requestId, sessionId, message }: any) => {
+  await AgentHost.getInstance().cancelQuestion(requestId, sessionId, message)
+  return { success: true }
+})
+
 handle('agent:auto-approve:set', async (_event, enabled: boolean) => {
   await AgentHost.getInstance().setAutoApprove(Boolean(enabled))
   return { success: true }
