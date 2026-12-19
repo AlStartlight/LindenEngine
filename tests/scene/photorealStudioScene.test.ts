@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { World } from '../../engine/ecs/World'
 import { SceneSerializer } from '../../engine/scene/serializer'
+import { CineCamera } from '../../engine/renderer/Components'
 
 const root = path.resolve(__dirname, '../..')
 const scenePath = path.join(root, 'scenes/PhotorealStudio.lscene')
@@ -33,7 +34,10 @@ describe('Photoreal Studio demo scene', () => {
     expect(model.collider).toBe('box')
     expect(fs.existsSync(path.join(root, model.src))).toBe(true)
     const camera = entities.find((e) => e.name === 'Main Camera')
-    expect(camera!.hasComponent('Camera')).toBe(true)
+    expect(camera!.hasComponent('CineCamera')).toBe(true)
+    const lens = camera!.getComponent('CineCamera') as CineCamera
+    // 29.4 mm on a 36 mm filmback keeps the scene's original 38° vertical framing
+    expect(lens.getEffectiveFov(16 / 9)).toBeCloseTo(38, 1)
   })
 
   it('round-trips through the serializer', () => {

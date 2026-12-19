@@ -5,6 +5,7 @@ import { ComponentRegistry } from '../ecs/ComponentRegistry'
 import { toVec3 } from '../physics/RapierBackend'
 import { normalizeSceneSettings, SceneSettings } from './SceneSettings'
 import { migrateSceneV1ToV2 } from './migrations'
+import { upgradeLegacyCamera } from './cameraMigration'
 
 export interface SerializedComponent {
   type: string
@@ -208,6 +209,12 @@ export class SceneSerializer {
           }
         }
       }
+    }
+
+    // Legacy scenes use the FOV-based Camera. Every scene is now a CineCamera game: keep the
+    // framing and migrate the component automatically on open/Play/import.
+    for (const entity of world.getEntities()) {
+      upgradeLegacyCamera(entity)
     }
 
     // Pass 2: Reconstruct parent-child relations

@@ -91,17 +91,21 @@ export class Entity {
   }
 
   /**
-   * Get component by name
+   * Get component by name. CineCamera is a drop-in replacement for Camera, so legacy scripts and
+   * engine code that ask for "Camera" transparently resolve a CineCamera when no plain Camera
+   * exists. Scenes saved with Camera are migrated to CineCamera on load (see SceneSerializer).
    */
   getComponent<T extends Component>(name: string): T | undefined {
-    return this.components.get(name) as T | undefined
+    const component = this.components.get(name) ?? (name === 'Camera' ? this.components.get('CineCamera') : undefined)
+    return component as T | undefined
   }
 
   /**
    * Check whether entity has component
    */
   hasComponent(name: string): boolean {
-    return this.components.has(name)
+    if (this.components.has(name)) return true
+    return name === 'Camera' && this.components.has('CineCamera')
   }
 
   /**
@@ -113,11 +117,16 @@ export class Entity {
       return false
     }
 
-    const component = this.components.get(name)
+    // Removing "Camera" also removes a migrated CineCamera when no plain Camera remains
+    const key =
+      this.components.has(name) || !(name === 'Camera' && this.components.has('CineCamera'))
+        ? name
+        : 'CineCamera'
+    const component = this.components.get(key)
     if (!component) return false
 
     component.onDetach()
-    this.components.delete(name)
+    this.components.delete(key)
     return true
   }
 

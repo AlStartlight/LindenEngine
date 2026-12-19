@@ -32,6 +32,7 @@ import { SNAPSHOT_TOOLS } from './snapshotTools'
 import { LEVEL_TOOLS } from './levelTools'
 import { PATCH_TOOLS } from './patchTools'
 import { REVIEW_TOOLS, reviewBlocksExport } from './reviewTools'
+import { CAMERA_TOOLS } from './cameraTools'
 
 export { setPreviewRenderer } from './modelTools'
 export { setFactoryProbe } from './factoryTools'
@@ -1667,6 +1668,7 @@ export const LINDEN_TOOLS: Record<string, ToolDefinition> = {
   },
 
   ...SNAPSHOT_TOOLS,
+  ...CAMERA_TOOLS,
   ...LEVEL_TOOLS,
   ...PATCH_TOOLS,
   ...REVIEW_TOOLS,

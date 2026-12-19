@@ -197,9 +197,20 @@
           }
         },
         {
-          "type": "Camera",
+          "type": "CineCamera",
           "data": {
-            "fov": 38,
+            "sensorWidth": 36,
+            "sensorHeight": 24,
+            "focalLength": 29.4,
+            "minFocalLength": 8,
+            "maxFocalLength": 300,
+            "fStop": 2.8,
+            "focusMethod": "manual",
+            "focusDistance": 1.63,
+            "focusTarget": "photoreal_vase",
+            "focusSmoothing": 6,
+            "dofEnabled": false,
+            "bokehMaxBlur": 0.01,
             "near": 0.05,
             "far": 100,
             "isActive": true

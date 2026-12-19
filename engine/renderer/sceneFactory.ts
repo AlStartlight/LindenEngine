@@ -11,7 +11,7 @@ import {
   SceneSettings,
   SHADOW_MAP_SIZE,
 } from '../scene/SceneSettings'
-import { createPostPipeline, PostPipeline } from './postProcessing'
+import { createPostPipeline, PostPipeline, type DofOptions } from './postProcessing'
 import type { GameRenderer, RendererBackend } from './createRenderer'
 import { PRIMITIVE_KINDS, PRIMITIVE_SIZES, normalizePrimitive, PrimitiveKind } from './primitives'
 import { toLindenMesh } from '../mesh/core/convert'
@@ -257,6 +257,7 @@ export class ScenePipeline {
   private post: PostPipeline | null = null
   private postKey = ''
   private postBuilding = false
+  private dof: DofOptions | null = null
   private camera: THREE.Camera | null = null
   private frame = 0
   private size = { width: 1, height: 1 }
@@ -428,6 +429,14 @@ export class ScenePipeline {
     )
   }
 
+  /**
+   * Depth-of-field settings from the active CineCamera. The object is kept by reference: the
+   * player updates focus/aperture every frame while enabled/maxBlur changes rebuild the chain.
+   */
+  setDof(dof: DofOptions | null): void {
+    this.dof = dof
+  }
+
   setCamera(camera: THREE.Camera): void {
     if (this.camera !== camera) {
       this.camera = camera
@@ -507,13 +516,16 @@ export class ScenePipeline {
   }
 
   private postFxWanted(): boolean {
-    return (this.settings.postFx.enabled || this.settings.colorGrade.enabled) && this.caps.postFx
+    return (this.settings.postFx.enabled || this.settings.colorGrade.enabled || !!this.dof?.enabled) && this.caps.postFx
   }
 
   private ensurePost(): void {
     if (!this.camera) return
     const wanted = this.postFxWanted()
-    const key = wanted ? JSON.stringify({ postFx: this.settings.postFx, grade: this.settings.colorGrade }) : ''
+    const dofKey = this.dof?.enabled ? { enabled: true, maxBlur: this.dof.maxBlur } : null
+    const key = wanted
+      ? JSON.stringify({ postFx: this.settings.postFx, grade: this.settings.colorGrade, dof: dofKey })
+      : ''
     if (key === this.postKey || this.postBuilding) return
     this.post?.dispose()
     this.post = null
@@ -527,7 +539,7 @@ export class ScenePipeline {
       this.isWebGPURenderer,
       this.scene,
       camera,
-      { ...this.settings.postFx, grade: this.settings.colorGrade },
+      { ...this.settings.postFx, grade: this.settings.colorGrade, dof: this.dof },
       this.size,
       (m) => this.warn(m)
     )
@@ -564,10 +576,11 @@ export class ScenePipeline {
 /** Free a whole subtree: geometry, materials and the textures they own; shared asset meshes are skipped */
 export function disposeObject3D(obj: THREE.Object3D): void {
   obj.traverse((child) => {
-    const mesh = child as THREE.Mesh
-    if (mesh.isMesh && !mesh.userData.sharedAsset) {
-      mesh.geometry?.dispose()
-      if (mesh.material) disposeMaterial(mesh.material)
+    // Meshes, lines and points all own a geometry + material (e.g. the editor camera frustum)
+    const renderable = child as THREE.Mesh & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] }
+    if (renderable.geometry && renderable.material && !renderable.userData.sharedAsset) {
+      renderable.geometry.dispose()
+      disposeMaterial(renderable.material)
     }
     const light = child as THREE.DirectionalLight
     if (light.isLight && light.shadow?.map) light.shadow.map.dispose()

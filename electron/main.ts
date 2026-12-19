@@ -29,6 +29,7 @@ import { isFactoryModuleRequest, resolveFactoryModule, setFactoryCacheRoot } fro
 import { setImg2RuntimeRoot } from './agent/img2threejs'
 import { saveReferenceImage } from './agent/referenceImages'
 import { normalizeCursorSettings } from '../shared/cursorSettings'
+import { normalizeCameraTypes } from '../shared/cameraTypes'
 import { ProcessRegistry } from './utils/processRegistry'
 
 // Check if in development mode
@@ -889,6 +890,19 @@ handle('project:readCursor', async (_event, projectPath: string) => {
     return normalizeCursorSettings(fs.existsSync(configPath) ? JSON.parse(await readFile(configPath, 'utf-8')).cursor : undefined)
   } catch {
     return normalizeCursorSettings(undefined)
+  }
+})
+
+// Project: user-defined camera actor types (Hierarchy "Camera" menu and AI agent tools)
+handle('project:saveCameraTypes', async (_event, opts: { projectPath: string; cameraTypes?: unknown }) => {
+  try {
+    const configPath = join(opts.projectPath, 'project.linden.json')
+    const current = fs.existsSync(configPath) ? JSON.parse(await readFile(configPath, 'utf-8')) : {}
+    current.cameraTypes = normalizeCameraTypes(opts.cameraTypes)
+    await writeFile(configPath, JSON.stringify(current, null, 2), 'utf-8')
+    return { status: 'ok' }
+  } catch (err: any) {
+    return { status: 'error', message: err.message || String(err) }
   }
 })
 

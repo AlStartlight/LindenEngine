@@ -207,6 +207,98 @@ class Camera extends Component {
 }
 ```
 
+### CineCamera Component
+
+A UE5-style film camera: the field of view is derived from a filmback (sensor size in mm) and a
+focal length instead of a raw FOV, and the game runtime can drive depth of field from its focus
+settings. An active `CineCamera` takes priority over a `Camera` on the same entity.
+
+```typescript
+class CineCamera extends Camera {
+  // Filmback (mm)
+  sensorWidth: number       // default 36 (full frame)
+  sensorHeight: number      // default 24
+  // Lens
+  focalLength: number       // default 35
+  minFocalLength: number    // default 8
+  maxFocalLength: number    // default 300
+  fStop: number             // default 2.8
+  minFStop: number
+  maxFStop: number
+  // Focus
+  focusMethod: 'manual' | 'tracking'
+  focusDistance: number     // metres, manual focus
+  focusTarget: string       // entity id for tracking focus
+  focusSmoothing: number    // 1/s; 0 snaps
+  // Depth of field
+  dofEnabled: boolean
+  bokehMaxBlur: number
+  // plus Camera's near, far, isActive, isOrthographic, orthoSize
+
+  getEffectiveFov(aspect?: number): number  // vertical FOV in degrees
+  getBokehAperture(): number
+  clone(): CineCamera
+}
+```
+
+```json
+{
+  "type": "CineCamera",
+  "data": {
+    "sensorWidth": 36,
+    "sensorHeight": 24,
+    "focalLength": 35,
+    "fStop": 1.4,
+    "focusMethod": "tracking",
+    "focusTarget": "hero",
+    "dofEnabled": true,
+    "near": 0.1,
+    "far": 1000
+  }
+}
+```
+
+During Play, the first active `CineCamera`/`Camera` entity drives the view. The player updates
+focal length, focus and f-stop every frame, so scripts can animate them. `dofEnabled` adds a Bokeh
+pass on WebGL2 and a depth-of-field node on WebGPU. Every new project camera (3D, first-person and
+2D) starts as a `CineCamera`; 2D keeps its orthographic projection.
+
+Legacy scenes that still contain the FOV-based `Camera` are migrated automatically when the scene
+is opened, played or exported: `SceneSerializer` replaces it with an equivalent `CineCamera`
+(focal length derived from the old FOV at the camera's authored aspect) and preserves near/far,
+active and orthographic settings. Existing scripts that call `getComponent('Camera')` or
+`hasComponent('Camera')` continue to work because a `CineCamera` resolves as a `Camera`.
+
+### Camera Actor Types (`cameraTypes`)
+
+The Hierarchy **Camera** menu lists five built-in camera types — `Camera`, `Cine Camera`,
+`Third Person Camera (MMORPG)`, `First Person Camera` and `Orthographic Camera (2D)` — followed by
+the project's own types. A type is a reusable camera actor template: a default Transform plus
+CineCamera settings. User types are stored in `project.linden.json`:
+
+```json
+{
+  "cameraTypes": [
+    {
+      "id": "camera-isometric-2d",
+      "name": "Isometric 2D",
+      "description": "Fixed orthographic camera for a 2D game",
+      "component": "CineCamera",
+      "transform": { "position": [0, 0, 20], "rotation": [0, 0, 0] },
+      "settings": { "isOrthographic": true, "orthoSize": 8, "near": 0.1, "far": 1000 }
+    }
+  ]
+}
+```
+
+Create/edit types from **Hierarchy → right-click → Camera → New/Manage Camera Types…**. Creating a
+camera adds one `CineCamera` entity; if the scene already has an active camera, the new one starts
+inactive so the game view is not stolen (set `settings.isActive: true` to override). The editor
+viewport draws the selected camera's body and view frustum (matching its FOV or orthographic size),
+showing the recording direction; the player never draws those helpers. AI agents use the same
+types through `linden_camera_types`, `linden_camera_add`, `linden_camera_type_save` and
+`linden_camera_type_delete`.
+
 ### Light Component
 
 ```typescript

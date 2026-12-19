@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveProjectGraphics: (opts: { projectPath: string; quality?: string; renderer?: string }) => invoke('project:saveGraphics', opts),
   saveProjectCursor: (opts: { projectPath: string; cursor: unknown }) => invoke('project:saveCursor', opts),
   readProjectCursor: (projectPath: string) => invoke('project:readCursor', projectPath),
+  saveProjectCameraTypes: (opts: { projectPath: string; cameraTypes: unknown }) =>
+    invoke('project:saveCameraTypes', opts),
   getRecentProjects: () => invoke('project:recent:list'),
   addRecentProject: (project: any) => invoke('project:recent:add', project),
   removeRecentProject: (path: string) => invoke('project:recent:remove', path),

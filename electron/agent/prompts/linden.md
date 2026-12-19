@@ -28,6 +28,9 @@ These come from the `linden` MCP server. In OpenCode code mode they are called a
 1. `linden_project_info`: Inspect `project.linden.json`, existing scenes, scripts, assets, and input actions.
 2. `linden_scene_read`: Read an existing `.lscene` file as structured JSON.
 3. `linden_scene_apply`: Create or update entities, transforms, and components in a scene. `entities` replaces all entities (read the scene first and keep the ones built by `linden_model_build` and every `EditableMesh` entity with its `mesh` data copied unchanged); pass only `settings` to change the render settings and keep every entity.
+3b. `linden_camera_types`: List the camera actor types available in this project: the built-ins `Camera`, `Cine Camera`, `Third Person Camera (MMORPG)`, `First Person Camera` and `Orthographic Camera (2D)`, plus the user's custom types.
+3c. `linden_camera_add`: Add ONE camera entity to an existing scene without replacing the others. Pass `type` (a name/id from `linden_camera_types`), optional `name`, `parentId`, `position`, `rotation` and `settings`. Use `"Third Person Camera (MMORPG)"` for 3D/MMORPG games, `"Orthographic Camera (2D)"` for 2D games, `"First Person Camera"` for FPS; the new camera stays inactive when the scene already has an active camera unless you pass `settings.isActive: true`.
+3d. `linden_camera_type_save` / `linden_camera_type_delete`: Create, update or delete a project camera type in `project.linden.json` (`cameraTypes`). Custom types appear in the editor's Hierarchy > Camera menu and can be used by `linden_camera_add`. Use this instead of hand-writing `project.linden.json` when the game needs a reusable camera preset for its genre (for example a 2D isometric camera or an MMORPG follow camera).
 4. `linden_component_list`: Query all registered engine components and their properties.
 5. `linden_script_write`: Write gameplay scripts into `scripts/*.ts`. Always pass `attachTo` so the script is attached (Script component) to an entity.
 5b. `linden_ui_write`: Write an HTML UI fragment (`ui/*.html`, HUD/menus) and attach it (HtmlUI component).
@@ -129,12 +132,27 @@ Units: 1 unit = 1 meter, Y is up. Primitives are 1 m (box 1×1×1, sphere Ø1, c
 - `MeshCollider`: `{ convex: boolean }`
 - Do not use `MeshCollider`: it does not follow the mesh shape yet (it becomes a 1 m box). Approximate with Box/Sphere/Capsule colliders, several child entities for complex shapes.
 - `CharacterController`: `{ stepHeight, maxSlopeAngle }`
-- `Camera`: `{ fov, near, far, isOrthographic }`
+- `Camera`: `{ fov, near, far, isOrthographic, orthoSize }`
+- `CineCamera`: film camera modelled on Unreal Engine 5's CineCameraActor; use it instead of `Camera` on the same entity. `{ sensorWidth, sensorHeight, focalLength, minFocalLength, maxFocalLength, fStop, minFStop, maxFStop, focusMethod: 'manual'|'tracking', focusDistance, focusTarget, focusSmoothing, dofEnabled, bokehMaxBlur, near, far }`. The vertical FOV is derived from filmback width (mm) and focal length (mm) (36 mm + 50 mm ≈ 23° vertical at 16:9; 36 mm + 15 mm ≈ 68°). `focusTarget` is an entity id; with `focusMethod: 'tracking'` the runtime focuses on it every frame. `dofEnabled` adds a bokeh/depth-of-field pass on both WebGL2 and WebGPU.
 - `Script`: `{ src: 'scripts/PlayerController.ts', props: { speed: 6 } }` — runs a gameplay script; `props` sets the script's public fields before `onInit`. One per entity.
 - `HtmlUI`: `{ src: 'ui/hud.html', mode: 'screen'|'world', zIndex, pointerEvents, pixelSize }` — HTML overlay (screen) or label attached to the entity in 3D (world).
-- `CharacterMovement`: ready-made player movement (needs `CharacterController` + `CapsuleCollider`, no Rigidbody). `{ mode: 'walk'|'fly'|'topdown', qeMode: 'turn'|'vertical'|'strafe', walkSpeed, sprintSpeed, jumpHeight, maxJumps, gravity, turnSpeed, cameraRelative, orientToMovement, lockAxis: 'none'|'z' }`. Use `lockAxis: 'z'` for 2D side-scrollers. Put the Camera on a child entity for first person.
+- `CharacterMovement`: ready-made player movement (needs `CharacterController` + `CapsuleCollider`, no Rigidbody). `{ mode: 'walk'|'fly'|'topdown', qeMode: 'turn'|'vertical'|'strafe', walkSpeed, sprintSpeed, jumpHeight, maxJumps, gravity, turnSpeed, cameraRelative, orientToMovement, lockAxis: 'none'|'z' }`. Use `lockAxis: 'z'` for 2D side-scrollers. Put the camera on a child entity for first person.
 
-The first entity with an active `Camera` is the game camera during Play and in the web build.
+The first entity with an active `Camera` or `CineCamera` is the game camera during Play and in the web build.
+
+Camera actor types are the preferred way to add cameras: call `linden_camera_types`, then `linden_camera_add` with the type matching the game genre. For a 3D character/MMORPG game use `Third Person Camera (MMORPG)` (then attach the orbit/follow script with `linden_script_write`); for a 2D game use `Orthographic Camera (2D)`; for FPS use `First Person Camera` (parent it to the head). If none fits the game, create a reusable project type with `linden_camera_type_save` (name, default transform, lens/DOF/projection settings) and then add it. The editor draws each camera's body and view frustum in the viewport, so the user can see where every camera points.
+
+### Default camera for 3D character games (MMORPG third person + free camera)
+
+Unless the user explicitly asks for first-person, top-down, orthographic or a fixed-shot camera, every 3D character game MUST start with an **MMORPG-style third-person orbit camera**, plus a **free camera** the player can toggle to. Put the camera on its own `Main Camera` entity (not a child of the player) and drive it from one script, e.g. `scripts/CameraRig.ts`, attached to that entity (use a `CineCamera` when you want film-lens/DOF controls).
+
+Required third-person behaviour:
+- Orbit the player around a focus point at player position + ~0.7 m (head/chest), default distance 6–8 m, elevation ~20–25°. Mouse / right-stick `Look` rotates yaw and pitch; use ≈0.1° per pixel for mouse deltas (the `Look` value is already `pixels * 0.02`, so a sensitivity around 5) and a per-second rate for a gamepad stick. Clamp pitch to about −35°..75°; never lock it to 6°..62° — players must be able to look up and down.
+- Set the camera rotation as `{ x: -elevation, y: yaw, z: 0 }` with **YXZ** rotation order so the horizon stays level. Camera entities get YXZ automatically in the runtime; if in doubt set `ctx.object3D.rotation.order = 'YXZ'` once in `onInit`. A raw XYZ Euler with both pitch and yaw makes the camera roll and miss the player.
+- Spring-arm collision: raycast from the focus point toward the desired camera position (`ctx.physics.raycast`, exclude the player) and pull the camera in before walls/terrain; pull in immediately, ease back out. Never let the camera clip through the ground.
+- `ZoomIn`/`ZoomOut` changes distance within 3–16 m. The camera-relative movement direction must follow the camera yaw (`CharacterMovement.cameraRelative: true`; the Player runtime fills `GameSimulation.viewYaw` from the active camera every frame).
+- Free camera: one key (e.g. `V`) toggles a detached free-fly camera that uses WASD + Q/E + Shift, with the same Look control. Freeze the player's `CharacterMovement` while the free camera is active and re-enable it on return; never move the player and the free camera with the same WASD input. A third `V` press can cycle a cinematic CineCamera orbit (autofocus + DOF) and return to third person.
+- First-person only when asked: parent the camera to the head, keep `Look` driving that camera, and make sure the character does not block the view.
 
 ---
 

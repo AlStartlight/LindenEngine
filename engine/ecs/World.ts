@@ -352,6 +352,10 @@ export class World {
     const def = ComponentRegistry.get(type)
 
     if (def?.disallowMultiple && entity.hasComponent(type)) {
+      // A CineCamera replaces "Camera": adding the legacy type to a migrated entity is a no-op
+      if (type === 'Camera' && entity.hasComponent('CineCamera')) {
+        return (entity.getComponent('CineCamera') ?? entity.getComponent('Camera')) as unknown as T
+      }
       console.warn(`Component "${type}" cannot be added multiple times to entity "${entity.name}"`)
       return entity.getComponent(type) as unknown as T
     }

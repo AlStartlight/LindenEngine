@@ -33,6 +33,7 @@ import type { CharacterMovement } from '../movement/CharacterMovement'
 import { WATER, createPlainWater, createWaterObject, sunDirection, updateWater } from '../renderer/water'
 import { createParticleSystem, ParticleLightPool, ParticleSystem } from '../vfx/particleRenderer'
 import type { ParticleEmitter } from '../vfx/ParticleEmitter'
+import { CAMERA_GIZMO, createCameraGizmo } from '../renderer/cameraGizmo'
 
 /** Scale then offset (meters) a factory group, as linden_model_build measured it */
 export function applyFactoryFit(group: THREE.Object3D, fit: { scale: number; offset: [number, number, number] } | undefined): void {
@@ -107,9 +108,12 @@ export class SceneBridge {
   /** Player: factory idle animations run; editor: only while the viewport's animate toggle is on */
   private animateFactories = false
   private factoryElapsed = 0
+  /** Editor viewport: draw camera bodies and view frustums; the player never does */
+  private readonly cameraGizmos: boolean
 
-  constructor(world: World) {
+  constructor(world: World, options: { cameraGizmos?: boolean } = {}) {
     this.world = world
+    this.cameraGizmos = options.cameraGizmos === true
     this.bindEvents()
   }
 
@@ -269,6 +273,9 @@ export class SceneBridge {
     const group = new THREE.Group()
     group.name = entity.name
     group.userData.entityId = entity.id
+    // Camera transforms are pitch (X) + yaw (Y) + roll (Z): YXZ keeps the horizon level and makes
+    // the camera look at its orbit target. Non-camera entities keep Three's default XYZ order.
+    group.rotation.order = entity.hasComponent('Camera') || entity.hasComponent('CineCamera') ? 'YXZ' : 'XYZ'
 
     this.applyTransformToGroup(group, entity.getTransform())
 
@@ -281,6 +288,22 @@ export class SceneBridge {
         this.scene.add(group)
       }
     }
+
+    // Cloned/added entities arrive with their components already present, so no componentAdded fires
+    if (entity.hasComponent('Camera') || entity.hasComponent('CineCamera')) this.buildCameraGizmo(entity)
+  }
+
+  /** Editor-only camera guide, rebuilt when the camera component or its lens/DOF settings change */
+  private buildCameraGizmo(entity: Entity): void {
+    const parentObj = this.objectMap.get(entity.id)
+    if (!parentObj) return
+    this.removeChild(parentObj, CAMERA_GIZMO)
+    if (!this.cameraGizmos) return
+    const camera = (entity.getComponent('CineCamera') ?? entity.getComponent('Camera')) as any
+    if (!camera) return
+    const gizmo = createCameraGizmo(camera)
+    gizmo.userData.entityId = entity.id
+    parentObj.add(gizmo)
   }
 
   /** Rebuilds an entity's EditableMesh from its component (used when leaving Edit Mode) */
@@ -674,6 +697,12 @@ export class SceneBridge {
     else if (comp.name === 'Light') this.buildLight(entity, comp)
     else if (comp.name === 'Water') this.buildWater(entity, comp)
     else if (comp.name === 'ParticleEmitter') this.buildParticles(entity, comp)
+    else if (comp.name === 'Camera' || comp.name === 'CineCamera') {
+      const obj = this.objectMap.get(entity.id)!
+      obj.rotation.order = 'YXZ'
+      this.applyTransformToGroup(obj, entity.getTransform())
+      this.buildCameraGizmo(entity)
+    }
     // A mesh that just appeared may be a boolean operand that an earlier-built entity was waiting for
     if (comp.name === 'MeshRenderer' || comp.name === 'EditableMesh') this.refreshModifierDependents(entity.id, false)
   }
@@ -690,6 +719,13 @@ export class SceneBridge {
     else if (comp.name === 'Light') this.removeChild(parentObj, LIGHT)
     else if (comp.name === 'Water') this.removeWater(entity.id, parentObj)
     else if (comp.name === 'ParticleEmitter') this.removeParticles(entity.id)
+    else if (comp.name === 'Camera' || comp.name === 'CineCamera') {
+      this.buildCameraGizmo(entity)
+      if (!entity.hasComponent('Camera') && !entity.hasComponent('CineCamera')) {
+        parentObj.rotation.order = 'XYZ'
+        this.applyTransformToGroup(parentObj, entity.getTransform())
+      }
+    }
   }
 
   private handlePropertyChanged(entity: Entity, compType: string, path: string, value: any): void {
@@ -745,6 +781,8 @@ export class SceneBridge {
       this.buildWater(entity, comp)
     } else if (compType === 'ParticleEmitter') {
       this.buildParticles(entity, comp)
+    } else if (compType === 'Camera' || compType === 'CineCamera') {
+      this.buildCameraGizmo(entity)
     }
   }
 

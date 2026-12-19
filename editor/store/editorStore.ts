@@ -16,6 +16,7 @@ import type { PlayStartResult } from '../../shared/playProtocol'
 import type { SelectMode } from '../../engine/mesh/modeling/selection'
 import type { Pivot } from '../../engine/mesh/modeling/ops'
 import { normalizeCursorSettings, type CursorSettings } from '../../shared/cursorSettings'
+import { normalizeCameraTypes, type CameraTypeDefinition } from '../../shared/cameraTypes'
 import { loadUiOverlayVisible, saveUiOverlayVisible } from '../viewport/uiOverlayPreference'
 
 /** Mesh Edit Mode of one entity's EditableMesh; the viewport's MeshEditController does the work */
@@ -40,6 +41,8 @@ export interface ProjectSettingsState {
   touch: TouchConfig
   services: any[]
   scenesInBuild: string[]
+  /** User-defined camera actor types (project.linden.json "cameraTypes") */
+  cameraTypes: CameraTypeDefinition[]
 }
 
 export interface PlaySessionInfo {
@@ -123,6 +126,8 @@ export interface EditorState {
   saveCursorSettings: (cursor: Partial<CursorSettings>) => Promise<'saved' | 'memory-only' | 'error'>
   /** Apply Input Actions / touch layout and persist them to project.linden.json (input.*) */
   saveInputSettings: (actions: InputActionDef[], touch: TouchConfig) => Promise<'saved' | 'memory-only' | 'error'>
+  /** Save user-defined camera actor types to project.linden.json (cameraTypes) */
+  saveCameraTypes: (types: CameraTypeDefinition[]) => Promise<'saved' | 'memory-only' | 'error'>
   /** Result of normalizing input.touch when the project was opened (v1 -> v2 migration, problems) */
   touchLoadReport: { migrated: number; warnings: string[] } | null
   addProjectTag: (tag: string) => void
@@ -150,7 +155,7 @@ export interface EditorState {
 }
 
 const initialWorld = new World()
-const initialBridge = new SceneBridge(initialWorld)
+const initialBridge = new SceneBridge(initialWorld, { cameraGizmos: true })
 const initialCommandStack = new CommandStack(initialWorld)
 
 export const defaultExportPresets: ExportPreset[] = [
@@ -264,6 +269,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     touch: cloneDefaultTouch(),
     services: [],
     scenesInBuild: ['scenes/Level01.lscene'],
+    cameraTypes: [],
   },
 
   meshEdit: null,
@@ -568,6 +574,20 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }
   },
 
+  saveCameraTypes: async (types) => {
+    const cameraTypes = normalizeCameraTypes(types)
+    set((state) => ({ projectSettings: { ...state.projectSettings, cameraTypes } }))
+    const { projectPath } = get()
+    const save = typeof window !== 'undefined' ? window.electronAPI?.saveProjectCameraTypes : undefined
+    if (!projectPath || !save) return 'memory-only'
+    try {
+      const res = await save({ projectPath, cameraTypes })
+      return res?.status === 'ok' ? 'saved' : 'error'
+    } catch {
+      return 'error'
+    }
+  },
+
   saveGraphicsSettings: async (graphics: { quality?: 'low' | 'medium' | 'high'; renderer?: 'webgl' | 'webgpu' }) => {
     set((state) => ({ projectSettings: { ...state.projectSettings, ...graphics } }))
     const { projectPath } = get()
@@ -637,6 +657,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
               // project.linden.json keeps them under input.{actions,touch}; the editor works on normalized copies
               inputActions: loaded!.actions,
               touch: loaded!.config,
+              cameraTypes: normalizeCameraTypes((settings as any)?.cameraTypes),
             }
           : state.projectSettings,
         touchLoadReport: loaded ? { migrated: loaded.migrated, warnings: loaded.warnings } : null,
@@ -659,6 +680,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       selectedEntityIds: [],
       isDirty: false,
       uiOverlayVisible: true,
+      projectSettings: { ...get().projectSettings, cameraTypes: [] },
     })
   },
 

@@ -1,5 +1,5 @@
 import { Component, Transform } from './Component'
-import { MeshRenderer, Camera, Light, LightType } from '../renderer/Components'
+import { MeshRenderer, Camera, CineCamera, Light, LightType } from '../renderer/Components'
 import { Water } from '../environment/Water'
 import { ParticleEmitter } from '../vfx/ParticleEmitter'
 import { DEFAULT_PARTICLE_VALUES as PD, PARTICLE_PRESETS } from '../vfx/presets'
@@ -188,6 +188,37 @@ ComponentRegistry.register({
   create: () => new Camera(),
   properties: [
     { name: 'fov', label: 'Field of View', kind: 'number', default: 60, min: 10, max: 120, step: 1 },
+    { name: 'near', label: 'Near Clip', kind: 'number', default: 0.1, min: 0.01, max: 10, step: 0.1 },
+    { name: 'far', label: 'Far Clip', kind: 'number', default: 1000, min: 10, max: 10000, step: 10 },
+    { name: 'isActive', label: 'Active', kind: 'boolean', default: true },
+    { name: 'isOrthographic', label: 'Orthographic', kind: 'boolean', default: false },
+    { name: 'orthoSize', label: 'Ortho Size', kind: 'number', default: 5, min: 0.1, max: 100, step: 0.1 },
+  ],
+})
+
+ComponentRegistry.register({
+  type: 'CineCamera',
+  menuPath: 'Rendering/Cine Camera',
+  icon: 'Camera',
+  disallowMultiple: true,
+  create: () => new CineCamera(),
+  properties: [
+    { name: 'sensorWidth', label: 'Filmback Width (mm)', kind: 'number', default: 36, min: 1, max: 100, step: 0.01 },
+    { name: 'sensorHeight', label: 'Filmback Height (mm)', kind: 'number', default: 24, min: 1, max: 100, step: 0.01 },
+    { name: 'focalLength', label: 'Focal Length (mm)', kind: 'number', default: 35, min: 8, max: 300, step: 1 },
+    { name: 'minFocalLength', label: 'Min Focal Length', kind: 'number', default: 8, min: 2, max: 300, step: 1 },
+    { name: 'maxFocalLength', label: 'Max Focal Length', kind: 'number', default: 300, min: 2, max: 2000, step: 1 },
+    { name: 'fStop', label: 'Aperture (f-stop)', kind: 'number', default: 2.8, min: 0.5, max: 64, step: 0.1 },
+    { name: 'minFStop', label: 'Min f-stop', kind: 'number', default: 1.2, min: 0.5, max: 64, step: 0.1 },
+    { name: 'maxFStop', label: 'Max f-stop', kind: 'number', default: 22, min: 0.5, max: 128, step: 0.1 },
+    { name: 'focusMethod', label: 'Focus Method', kind: 'enum', default: 'manual', options: ['manual', 'tracking'] },
+    { name: 'focusDistance', label: 'Focus Distance (m)', kind: 'number', default: 10, min: 0.1, max: 10000, step: 0.1 },
+    { name: 'focusTarget', label: 'Focus Target (entity id)', kind: 'string', default: '' },
+    { name: 'focusSmoothing', label: 'Focus Smoothing', kind: 'number', default: 6, min: 0, max: 60, step: 1 },
+    { name: 'dofEnabled', label: 'Depth of Field', kind: 'boolean', default: false },
+    { name: 'bokehMaxBlur', label: 'Max Bokeh Blur', kind: 'number', default: 0.01, min: 0, max: 0.1, step: 0.001 },
+    { name: 'isOrthographic', label: 'Orthographic', kind: 'boolean', default: false },
+    { name: 'orthoSize', label: 'Ortho Size', kind: 'number', default: 5, min: 0.1, max: 100, step: 0.1 },
     { name: 'near', label: 'Near Clip', kind: 'number', default: 0.1, min: 0.01, max: 10, step: 0.1 },
     { name: 'far', label: 'Far Clip', kind: 'number', default: 1000, min: 10, max: 10000, step: 10 },
     { name: 'isActive', label: 'Active', kind: 'boolean', default: true },

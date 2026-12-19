@@ -9,6 +9,7 @@ import { HtmlUiLayer } from '../engine/ui/HtmlUiLayer'
 import { compiledScriptPath } from '../shared/playProtocol'
 import { createGameRenderer, GameRenderer, RendererBackend, RendererPreference, rendererStats } from '../engine/renderer/createRenderer'
 import { ScenePipeline } from '../engine/renderer/sceneFactory'
+import type { DofOptions } from '../engine/renderer/postProcessing'
 import { AssetLoader } from '../engine/assets/AssetLoader'
 import { resolveQuality } from '../engine/scene/SceneSettings'
 import { TouchControls, shouldShowTouchControls } from './touchControls'
@@ -58,6 +59,12 @@ export class LindenPlayer {
   private defaultCamera: THREE.PerspectiveCamera
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera
   private cameraEntityId: string | null = null
+  /** Active CineCamera component (film lens + focus + DOF), if the scene uses one */
+  private cineCamera: any = null
+  /** Live DOF settings handed to ScenePipeline; mutated in place so focus can track every frame */
+  private dof: DofOptions = { enabled: false, focus: 10, aperture: 0.025, maxBlur: 0.01 }
+  private focusCurrent = 10
+  private focusReady = false
   private renderer: GameRenderer | null = null
   private backend: RendererBackend = 'webgl2'
   /** Scene settings → tone mapping, IBL, shadows, post-processing (same code as the editor viewport) */
@@ -248,27 +255,86 @@ export class LindenPlayer {
     this.isPaused = wasPaused
   }
 
-  /** First entity with an active Camera drives the view; otherwise a default camera is used */
+  /** First entity with an active CineCamera/Camera drives the view; otherwise a default camera is used */
   private resolveActiveCamera(): void {
+    const cameraOf = (e: any): any => e.getComponent('CineCamera') ?? e.getComponent('Camera')
     const camEntity = this.world.getEntities().find((e) => {
-      const cam = e.getComponent('Camera') as any
+      const cam = cameraOf(e)
       return e.active && cam && cam.isActive !== false
     })
     if (!camEntity) {
       this.cameraEntityId = null
+      this.cineCamera = null
       this.camera = this.defaultCamera
       this.warn('Tidak ada Camera aktif di scene; memakai kamera default')
       return
     }
-    const cam = camEntity.getComponent('Camera') as any
+    const cam = cameraOf(camEntity)
+    this.cineCamera = camEntity.getComponent('CineCamera') as any
     const aspect = (this.canvas.clientWidth || 16) / (this.canvas.clientHeight || 9)
     if (cam.isOrthographic) {
       const size = cam.orthoSize ?? 5
       this.camera = new THREE.OrthographicCamera(-size * aspect, size * aspect, size, -size, cam.near ?? 0.1, cam.far ?? 1000)
     } else {
-      this.camera = new THREE.PerspectiveCamera(cam.fov ?? 60, aspect, cam.near ?? 0.1, cam.far ?? 1000)
+      // A CineCamera's vertical FOV comes from filmback (mm) + focal length (mm), not a raw fov
+      const fov = typeof cam.getEffectiveFov === 'function' ? cam.getEffectiveFov(aspect) : (cam.fov ?? 60)
+      this.camera = new THREE.PerspectiveCamera(fov, aspect, cam.near ?? 0.1, cam.far ?? 1000)
     }
     this.cameraEntityId = camEntity.id
+  }
+
+  /**
+   * Keep a CineCamera's lens and DOF in sync with the render camera. Focal length may change at
+   * runtime (e.g. a camera rig switching between gameplay and cinematic lenses), and autofocus
+   * tracks a focus target every frame without rebuilding the post-processing chain.
+   */
+  private updateCineCamera(dt: number): void {
+    const cc = this.cineCamera
+    if (!cc) {
+      if (this.dof.enabled) {
+        this.dof.enabled = false
+        this.focusReady = false
+        this.pipeline?.setDof(this.dof)
+      }
+      return
+    }
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      const fov = typeof cc.getEffectiveFov === 'function' ? cc.getEffectiveFov(this.camera.aspect) : this.camera.fov
+      if (Number.isFinite(fov) && Math.abs(this.camera.fov - fov) > 0.001) {
+        this.camera.fov = fov
+        this.camera.updateProjectionMatrix()
+      }
+    }
+    const enabled = !!cc.dofEnabled
+    this.dof.enabled = enabled
+    this.dof.maxBlur = Number.isFinite(cc.bokehMaxBlur) ? cc.bokehMaxBlur : 0.01
+    if (!enabled) {
+      this.focusReady = false
+      this.pipeline?.setDof(this.dof)
+      return
+    }
+    let focus = Number.isFinite(cc.focusDistance) ? cc.focusDistance : 10
+    if (cc.focusMethod === 'tracking' && cc.focusTarget) {
+      const target = this.world.getEntity(cc.focusTarget)
+      if (target) {
+        const p = target.getTransform().position
+        focus = Math.max(
+          0.05,
+          Math.hypot(this.camera.position.x - p.x, this.camera.position.y - p.y, this.camera.position.z - p.z)
+        )
+      }
+    }
+    if (!this.focusReady) {
+      this.focusCurrent = focus
+      this.focusReady = true
+    } else {
+      const smoothing = Number.isFinite(cc.focusSmoothing) ? cc.focusSmoothing : 0
+      const k = smoothing > 0 ? 1 - Math.exp(-smoothing * Math.max(0.0001, dt)) : 1
+      this.focusCurrent += (focus - this.focusCurrent) * k
+    }
+    this.dof.focus = this.focusCurrent
+    this.dof.aperture = typeof cc.getBokehAperture === 'function' ? cc.getBokehAperture() : 0.025
+    this.pipeline?.setDof(this.dof)
   }
 
   private syncCameraToEntity(): void {
@@ -426,6 +492,7 @@ export class LindenPlayer {
     // Scripts mutate transforms directly; push them to the scene graph before rendering
     this.bridge.syncTransforms()
     this.syncCameraToEntity()
+    this.updateCineCamera(this.isPaused ? 1 / 60 : frameDt)
     this.sim.viewYaw = this.cameraYaw()
     this.ui?.flush()
 
