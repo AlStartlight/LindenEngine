@@ -198,7 +198,7 @@ function stackFactor(mods: z.infer<typeof ModifierSchema>[] = [], sculpt?: z.inf
 /** Highest stack factor summed over all objects; above this a spec could produce millions of faces */
 export const BLENDER_MAX_STACK = 4096
 
-export const RIG_TYPES = ['humanoid_biped', 'mechanical_biped', 'custom'] as const
+export const RIG_TYPES = ['humanoid_biped', 'mechanical_biped', 'quadruped', 'custom'] as const
 export const LOCOMOTION_ACTIONS = ['idle', 'walk', 'run', 'jump', 'fall', 'land', 'crouch_idle', 'crouch_walk', 'attack'] as const
 
 export const RigBoneMappingSchema = z
@@ -212,6 +212,8 @@ export const CharacterRigSpecSchema = z
   .object({
     type: z.enum(RIG_TYPES).default('humanoid_biped'),
     height: positive(100).optional(),
+    /** Quadruped rig only: which way the unfinished model faces in Blender (-Y is the default character front) */
+    facing: z.enum(['negative_y', 'positive_y']).optional(),
     autoSkin: z.boolean().optional(),
     rigMapping: z.array(RigBoneMappingSchema).max(128).optional(),
     generateLocomotion: z.boolean().optional(),

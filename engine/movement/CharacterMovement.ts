@@ -13,6 +13,9 @@ const GROUND_PROBE = 0.12
  * Ready-made character movement driven by Input Actions: walk/run with analog speed, jump with
  * coyote time and jump buffer, Q/E turn (or fly up/down, or strafe), camera-relative direction.
  * Runs on a CharacterController (Rapier kinematic character), a dynamic Rigidbody, or a bare Transform.
+ * The character's visual front must be the entity's local -Z: yaw is chosen to point local -Z along
+ * the movement direction, so a model authored facing +Z will look like it walks backward. Blender
+ * characters are normalized to this convention by blender-bridge/runner.py orient_rig_for_engine().
  */
 export class CharacterMovement extends Component {
   public moveAction = 'Move'

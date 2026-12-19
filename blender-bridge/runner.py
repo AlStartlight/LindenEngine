@@ -36,6 +36,7 @@ if bridge_dir not in sys.path:
 
 from rigging.armature import bind_meshes_to_armature, create_humanoid_armature
 from rigging.locomotion import generate_locomotion_actions
+from rigging.quadruped import bind_quadruped_meshes, create_quadruped_armature, generate_quadruped_locomotion_actions
 
 RESULT_MARKER = "LINDEN_RESULT:"
 ERROR_MARKER = "LINDEN_ERROR:"
@@ -51,7 +52,7 @@ PARAM_KEYS = {
 SCULPT_PRESETS = {"clay", "stone", "wood", "fabric", "hammered", "organic", "custom"}
 SCULPT_LAYER_TYPES = {"noise", "ridged", "dents", "wrinkles", "grain", "chips"}
 TEXTURE_PATTERNS = {"noise", "wood", "marble", "concrete", "fabric", "stone", "brushed", "rust"}
-RIG_TYPES = {"humanoid_biped", "mechanical_biped", "custom"}
+RIG_TYPES = {"humanoid_biped", "mechanical_biped", "quadruped", "custom"}
 MAX_SCULPT_TRIANGLES = 280_000
 WARNINGS = []
 
@@ -242,6 +243,8 @@ def validate_spec(spec):
             raise SpecError("spec.rig.type harus salah satu %s" % sorted(RIG_TYPES))
         if "height" in rig:
             num(rig["height"], "spec.rig.height", 0.1, 100)
+        if rig.get("facing") not in (None, "negative_y", "positive_y"):
+            raise SpecError("spec.rig.facing harus 'negative_y' atau 'positive_y'")
 
 
 # ---------------------------------------------------------------- scene helpers
@@ -1147,6 +1150,23 @@ def render_previews(out_dir, lo, hi, grade, preview):
     return written
 
 
+def orient_rig_for_engine(armature_obj, facing="negative_y"):
+    """Turns the whole rig so the exported character faces Linden's forward (-Z).
+
+    Linden characters face -Z in glTF, which is +Y in Blender's Z-up axes.  The
+    generators author their gait in Blender's traditional -Y front, so a rig whose
+    source mesh faces -Y is rotated 180 degrees around Z after skinning and clip
+    creation.  A rig that was already built facing +Y (for example a re-rigged
+    GLB that faces +Y in Blender) is left alone.  The armature object rotation
+    rotates the skinned meshes with it and does not alter the bone-local clips.
+    """
+    if facing == "positive_y":
+        return
+    armature_obj.rotation_mode = "XYZ"
+    armature_obj.rotation_euler[2] += math.pi
+    bpy.context.view_layer.update()
+
+
 def main():
     global TEXTURE_DIR
     try:
@@ -1195,10 +1215,27 @@ def main():
             h = num(rig_spec.get("height", default_h), "rig.height", 0.1, 100)
             w = max(0.2, float(hi.x - lo.x))
             d = max(0.2, float(hi.y - lo.y))
-            armature_obj = create_humanoid_armature(height=h, width=w, depth=d, base_z=lo.z)
-            bind_meshes_to_armature(objs, armature_obj, rig_type=rig_spec.get("type", "humanoid_biped"), rig_mapping=rig_spec.get("rigMapping"))
-            if rig_spec.get("generateLocomotion", True):
-                generate_locomotion_actions(armature_obj, actions=rig_spec.get("actions"), height=h)
+            rig_type = rig_spec.get("type", "humanoid_biped")
+            if rig_type == "quadruped":
+                armature_obj = create_quadruped_armature(
+                    height=h,
+                    width=w,
+                    depth=d,
+                    base_z=lo.z,
+                    center_x=(lo.x + hi.x) * 0.5,
+                    center_y=(lo.y + hi.y) * 0.5,
+                    facing=rig_spec.get("facing", "negative_y"),
+                )
+                bind_quadruped_meshes(objs, armature_obj, rig_type=rig_type, rig_mapping=rig_spec.get("rigMapping"))
+                if rig_spec.get("generateLocomotion", True):
+                    generate_quadruped_locomotion_actions(armature_obj, actions=rig_spec.get("actions"), height=h)
+                orient_rig_for_engine(armature_obj, rig_spec.get("facing", "negative_y"))
+            else:
+                armature_obj = create_humanoid_armature(height=h, width=w, depth=d, base_z=lo.z)
+                bind_meshes_to_armature(objs, armature_obj, rig_type=rig_type, rig_mapping=rig_spec.get("rigMapping"))
+                if rig_spec.get("generateLocomotion", True):
+                    generate_locomotion_actions(armature_obj, actions=rig_spec.get("actions"), height=h)
+                orient_rig_for_engine(armature_obj, "negative_y")
 
         triangles = 0
         materials = set()

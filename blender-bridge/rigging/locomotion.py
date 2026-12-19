@@ -59,15 +59,23 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         action = bpy.data.actions.new("Idle")
         ensure_animation_data(armature_obj).action = action
 
-        for f, bob, spine_rx in ((1, 0.0, 0.0), (30, 0.02 * scale, -2.0), (60, 0.0, 0.0)):
-            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, 0.0, bob), rot_deg=(0.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Spine", f, rot_deg=(spine_rx, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Chest", f, rot_deg=(spine_rx * 0.5, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Head", f, rot_deg=(-spine_rx * 0.4, 0.0, 0.0))
-            insert_bone_key(armature_obj, "UpperArm.L", f, rot_deg=(2.0, 0.0, 5.0))
-            insert_bone_key(armature_obj, "UpperArm.R", f, rot_deg=(2.0, 0.0, -5.0))
-            insert_bone_key(armature_obj, "Forearm.L", f, rot_deg=(12.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Forearm.R", f, rot_deg=(12.0, 0.0, 0.0))
+        # Breathing plus a slow weight shift, head drift and arm sway.
+        # Hips loc Y is vertical on an upward-pointing bone; loc X is lateral.
+        for f in list(range(1, 61, 5)) + [60]:
+            p = 2.0 * math.pi * (f - 1) / 60.0
+            breath = math.sin(p)
+            shift = math.sin(p)
+            insert_bone_key(armature_obj, "Hips", f,
+                            loc=(0.006 * scale * shift, 0.006 * scale * breath, 0.0),
+                            rot_deg=(0.4 * breath, 1.2 * shift, 0.9 * shift))
+            insert_bone_key(armature_obj, "Spine", f, rot_deg=(1.5 + 0.8 * breath, -0.8 * shift, 0.0))
+            insert_bone_key(armature_obj, "Chest", f, rot_deg=(0.4 * breath, -0.6 * shift, 0.0))
+            insert_bone_key(armature_obj, "Neck", f, rot_deg=(-0.6 * breath, 0.8 * shift, 0.0))
+            insert_bone_key(armature_obj, "Head", f, rot_deg=(-0.5 * breath, 2.0 * math.sin(p + 0.6), 0.0))
+            insert_bone_key(armature_obj, "UpperArm.L", f, rot_deg=(2.0 + 1.5 * math.sin(p + 0.5), 0.0, 5.0))
+            insert_bone_key(armature_obj, "UpperArm.R", f, rot_deg=(2.0 + 1.5 * math.sin(p + 0.5), 0.0, -5.0))
+            insert_bone_key(armature_obj, "Forearm.L", f, rot_deg=(12.0 + 1.5 * math.cos(p), 0.0, 0.0))
+            insert_bone_key(armature_obj, "Forearm.R", f, rot_deg=(12.0 + 1.5 * math.cos(p), 0.0, 0.0))
         stash_action(armature_obj, action)
 
     # 2. Walk (30 frames, 1.0s loop)
@@ -86,7 +94,7 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         hips_z = [0.0, -0.025 * scale, 0.0, -0.025 * scale, 0.0]
 
         for i, f in enumerate(frames):
-            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, 0.0, hips_z[i]), rot_deg=(0.0, 2.0 if i % 2 == 0 else -2.0, 0.0))
+            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, hips_z[i], 0.0), rot_deg=(0.0, 2.0 if i % 2 == 0 else -2.0, 0.0))
             # Left leg
             lt, ls, lf = l_leg[i]
             insert_bone_key(armature_obj, "Thigh.L", f, rot_deg=(lt, 0.0, 0.0))
@@ -102,7 +110,7 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
             insert_bone_key(armature_obj, "UpperArm.R", f, rot_deg=(-rt * 0.8, 0.0, -5.0))
             insert_bone_key(armature_obj, "Forearm.L", f, rot_deg=(18.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Forearm.R", f, rot_deg=(18.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Spine", f, rot_deg=(-3.0, 0.0, -lt * 0.15))
+            insert_bone_key(armature_obj, "Spine", f, rot_deg=(3.0, 0.0, -lt * 0.15))
         stash_action(armature_obj, action)
 
     # 3. Run (20 frames, 0.67s loop)
@@ -117,9 +125,9 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         hips_z = [0.0, -0.05 * scale, 0.0, -0.05 * scale, 0.0]
 
         for i, f in enumerate(frames):
-            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, 0.0, hips_z[i]), rot_deg=(0.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Spine", f, rot_deg=(-12.0, 0.0, -l_leg[i][0] * 0.2))
-            insert_bone_key(armature_obj, "Chest", f, rot_deg=(-4.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, hips_z[i], 0.0), rot_deg=(0.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Spine", f, rot_deg=(12.0, 0.0, -l_leg[i][0] * 0.2))
+            insert_bone_key(armature_obj, "Chest", f, rot_deg=(4.0, 0.0, 0.0))
             # Left leg
             lt, ls, lf = l_leg[i]
             insert_bone_key(armature_obj, "Thigh.L", f, rot_deg=(lt, 0.0, 0.0))
@@ -146,16 +154,16 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         # Frame 1: Neutral
         insert_bone_key(armature_obj, "Hips", 1, loc=(0.0, 0.0, 0.0), rot_deg=(0.0, 0.0, 0.0))
         # Frame 5: Crouch anticipation
-        insert_bone_key(armature_obj, "Hips", 5, loc=(0.0, 0.0, -0.12 * scale), rot_deg=(0.0, 0.0, 0.0))
-        insert_bone_key(armature_obj, "Spine", 5, rot_deg=(-10.0, 0.0, 0.0))
+        insert_bone_key(armature_obj, "Hips", 5, loc=(0.0, -0.12 * scale, 0.0), rot_deg=(0.0, 0.0, 0.0))
+        insert_bone_key(armature_obj, "Spine", 5, rot_deg=(14.0, 0.0, 0.0))
         for side in ("L", "R"):
             insert_bone_key(armature_obj, "Thigh.%s" % side, 5, rot_deg=(-30.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Shin.%s" % side, 5, rot_deg=(55.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "UpperArm.%s" % side, 5, rot_deg=(25.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Forearm.%s" % side, 5, rot_deg=(15.0, 0.0, 0.0))
         # Frame 12: Extension thrust
-        insert_bone_key(armature_obj, "Hips", 12, loc=(0.0, 0.0, 0.06 * scale), rot_deg=(0.0, 0.0, 0.0))
-        insert_bone_key(armature_obj, "Spine", 12, rot_deg=(6.0, 0.0, 0.0))
+        insert_bone_key(armature_obj, "Hips", 12, loc=(0.0, 0.06 * scale, 0.0), rot_deg=(0.0, 0.0, 0.0))
+        insert_bone_key(armature_obj, "Spine", 12, rot_deg=(-4.0, 0.0, 0.0))
         for side in ("L", "R"):
             insert_bone_key(armature_obj, "Thigh.%s" % side, 12, rot_deg=(10.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Shin.%s" % side, 12, rot_deg=(0.0, 0.0, 0.0))
@@ -171,8 +179,8 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         ensure_animation_data(armature_obj).action = action
 
         for f, bob in ((1, 0.0), (12, 0.03 * scale), (24, 0.0)):
-            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, 0.0, bob), rot_deg=(-5.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Spine", f, rot_deg=(-5.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, bob, 0.0), rot_deg=(-5.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Spine", f, rot_deg=(6.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Thigh.L", f, rot_deg=(-18.0, 0.0, 5.0))
             insert_bone_key(armature_obj, "Shin.L", f, rot_deg=(28.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Foot.L", f, rot_deg=(-10.0, 0.0, 0.0))
@@ -195,8 +203,8 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         # Frame 1: Initial touch
         insert_bone_key(armature_obj, "Hips", 1, loc=(0.0, 0.0, 0.0), rot_deg=(0.0, 0.0, 0.0))
         # Frame 4: Max cushion compression
-        insert_bone_key(armature_obj, "Hips", 4, loc=(0.0, 0.0, -0.15 * scale), rot_deg=(0.0, 0.0, 0.0))
-        insert_bone_key(armature_obj, "Spine", 4, rot_deg=(-15.0, 0.0, 0.0))
+        insert_bone_key(armature_obj, "Hips", 4, loc=(0.0, -0.15 * scale, 0.0), rot_deg=(0.0, 0.0, 0.0))
+        insert_bone_key(armature_obj, "Spine", 4, rot_deg=(15.0, 0.0, 0.0))
         for side in ("L", "R"):
             insert_bone_key(armature_obj, "Thigh.%s" % side, 4, rot_deg=(-35.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Shin.%s" % side, 4, rot_deg=(60.0, 0.0, 0.0))
@@ -221,9 +229,9 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         ensure_animation_data(armature_obj).action = action
 
         for f, bob in ((1, 0.0), (22, 0.015 * scale), (45, 0.0)):
-            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, 0.0, -0.35 * scale + bob), rot_deg=(-10.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Spine", f, rot_deg=(-12.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Chest", f, rot_deg=(-6.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, -0.35 * scale + bob, 0.0), rot_deg=(8.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Spine", f, rot_deg=(12.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Chest", f, rot_deg=(6.0, 0.0, 0.0))
             for side in ("L", "R"):
                 insert_bone_key(armature_obj, "Thigh.%s" % side, f, rot_deg=(-55.0, 0.0, 5.0 if side == "L" else -5.0))
                 insert_bone_key(armature_obj, "Shin.%s" % side, f, rot_deg=(85.0, 0.0, 0.0))
@@ -243,8 +251,8 @@ def generate_locomotion_actions(armature_obj, actions=None, height=1.8):
         r_thigh = [-35.0, -50.0, -65.0, -45.0, -35.0]
 
         for i, f in enumerate(frames):
-            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, 0.0, -0.35 * scale), rot_deg=(-12.0, 0.0, 0.0))
-            insert_bone_key(armature_obj, "Spine", f, rot_deg=(-15.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Hips", f, loc=(0.0, -0.35 * scale, 0.0), rot_deg=(8.0, 0.0, 0.0))
+            insert_bone_key(armature_obj, "Spine", f, rot_deg=(15.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Thigh.L", f, rot_deg=(l_thigh[i], 0.0, 5.0))
             insert_bone_key(armature_obj, "Shin.L", f, rot_deg=(85.0, 0.0, 0.0))
             insert_bone_key(armature_obj, "Thigh.R", f, rot_deg=(r_thigh[i], 0.0, -5.0))

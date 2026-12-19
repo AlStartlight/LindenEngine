@@ -199,14 +199,20 @@ Jangan menyerahkan draf pertama. Periksa daftar ini pada preview:
 Kalau hasil masih jauh dari referensi setelah 3 iterasi, jelaskan keterbatasannya ke user (mis. bentuk organik kompleks lebih baik lewat `linden_blender_script`) daripada mengklaim sudah mirip.
 
 ## Karakter Hidup Beranimasi (`linden_blender_rig_character`)
-Untuk membuat karakter yang hidup dengan pergerakan lengkap (bisa jalan, lari, lompat, jatuh, land, merunduk, attack):
-1. Panggil `linden_blender_rig_character { name: "Knight", spec: {...}, height: 1.8 }` (atau dengan `sourceModel: "assets/models/raw.glb"`).
-   - Tool ini otomatis membuat Humanoid Armature bipedal, melakukan skinning (automatic vertex weights), dan menghasilkan 9 animasi locomotion: `Idle`, `Walk`, `Run`, `Jump_Start`, `Fall`, `Land`, `Crouch_Idle`, `Crouch_Walk`, `Attack`.
+Untuk membuat karakter manusia **atau hewan** yang hidup dengan pergerakan lengkap (jalan, lari, lompat, jatuh, land, merunduk, attack):
+1. Panggil `linden_blender_rig_character`:
+   - Manusia/robot: `{ name: "Knight", spec: {...}, height: 1.8 }` atau `{ name: "HeroRigged", sourceModel: "assets/models/raw.glb" }`.
+   - Hewan berkaki empat (rubah, anjing, kucing, kuda, rusa): tambahkan `rigType: "quadruped"`. Bila model menghadap +Y di Blender (banyak GLB impor), sertakan juga `facing: "positive_y"`; default-nya `negative_y`. Contoh:
+     `{ name: "FoxRigged", sourceModel: "assets/models/fox.glb", rigType: "quadruped", facing: "positive_y" }`.
+   - Tool ini membuat armature (humanoid bipedal atau quadruped dengan ekor/telinga), melakukan skinning, dan menghasilkan 9 animasi locomotion: `Idle`, `Walk`, `Run`, `Jump_Start`, `Fall`, `Land`, `Crouch_Idle`, `Crouch_Walk`, `Attack`.
+   - **Arah hadap (penting untuk kontrol):** hasil rig selalu dinormalisasi menghadap `-Z` di engine (depan karakter Linden), sehingga W maju, S mundur, A kiri, D kanan tidak tertukar. Model dari spec dibuat dengan wajah/depan menghadap `-Y` di Blender; untuk `sourceModel` yang menghadap `+Y` di Blender, kirim `facing: "positive_y"`. Jangan mengakali dengan memutar entity 180°, karena `CharacterMovement` menimpa rotasi entity.
+   - Jangan hanya mengimpor GLB statis tanpa rig lalu menggerakkan seluruh entity-nya: itu akan terlihat kaku. Model yang belum ber-rig harus lewat tool ini. Karakter yang dibuat sebelum perbaikan arah hadap perlu di-rig ulang.
 2. Buat entitas karakter di scene dengan komponen:
    - `Model { src: path }` (memuat .glb yang ber-rig)
    - `CharacterController { ... }` (kinematic Rapier collider)
    - `CharacterMovement { mode: "walk", walkSpeed: 4, sprintSpeed: 7 }` (membaca input keyboard/gamepad/touch)
    - `CharacterAnimator { ... }` (secara otomatis menghubungkan telemetry CharacterMovement dengan klip animasi, mengontrol crossfading, dan menyesuaikan kecepatan animasi dengan pergerakan fisik karakter untuk mencegah foot-sliding).
-3. Karakter langsung hidup seketika saat dimainkan!
+   - Untuk model hasil impor GLB yang sudah ber-rig + beranimasi, cukup tambahkan `CharacterAnimator` pada entity model.
+3. Karakter/hewan langsung hidup seketika saat dimainkan!
 
 Kalau tool mengembalikan error Blender, baca pesannya, perbaiki spec, dan jangan ulangi spec yang sama persis. Kalau Blender tidak tersedia, kembali ke `linden_model_build` dan beri tahu user.

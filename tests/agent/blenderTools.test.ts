@@ -349,6 +349,40 @@ describe('linden_blender_rig_character', () => {
     expect(calls[0].args).toContain('--rig')
   })
 
+  it('rigs an animal with the quadruped rig and facing option', async () => {
+    const foxSrc = path.join(dir, 'assets/models/raw_fox.glb')
+    fs.mkdirSync(path.dirname(foxSrc), { recursive: true })
+    fs.writeFileSync(foxSrc, 'fake-glb')
+
+    let passedRig: any
+    setBlenderSpawn(
+      fakeSpawn((args) => {
+        passedRig = JSON.parse(fs.readFileSync(args[args.indexOf('--rig') + 1], 'utf-8'))
+        return ok(args)
+      }, calls)
+    )
+
+    const res = await run('linden_blender_rig_character', {
+      name: 'FoxRigged',
+      sourceModel: 'assets/models/raw_fox.glb',
+      rigType: 'quadruped',
+      facing: 'positive_y',
+    })
+    expect(res.success).toBe(true)
+    expect(passedRig.type).toBe('quadruped')
+    expect(passedRig.facing).toBe('positive_y')
+    expect(passedRig.generateLocomotion).toBe(true)
+  })
+
+  it('accepts quadruped in the declarative rig spec', () => {
+    const parsed = BlenderSpecSchema.safeParse({
+      ...cube,
+      rig: { type: 'quadruped', facing: 'positive_y', generateLocomotion: true },
+    })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) expect(parsed.data.rig?.type).toBe('quadruped')
+  })
+
   it('rejects when neither sourceModel nor spec is provided', async () => {
     const res = await run('linden_blender_rig_character', { name: 'Invalid' })
     expect(res.success).toBe(false)
